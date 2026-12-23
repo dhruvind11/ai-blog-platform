@@ -1,0 +1,6 @@
+-r requirements.txt
+pytest~=9.2.0
+ruff
+fakeredis[lua]~=2.41.0
+# Embedded PostgreSQL, so tests need neither Docker nor a local server.
+pixeltable-pgserver~=0.7.2

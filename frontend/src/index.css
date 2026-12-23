@@ -1,0 +1,234 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/inter";
+
+@plugin "@tailwindcss/typography";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Satoshi carries headings and headline figures. Inter does everything else. */
+@font-face {
+    font-family: "Satoshi Variable";
+    src: url("./assets/fonts/Satoshi-Variable.woff2") format("woff2");
+    font-weight: 300 900;
+    font-display: swap;
+}
+
+/*
+ * "Framed sheet" style, shared with hrms-frontend:
+ * - a tinted frame (sidebar and top bar) around one flat sheet;
+ * - square corners, and 1px edges instead of shadows;
+ * - petrol for the primary action and data, gold sparingly.
+ */
+@theme inline {
+    --font-heading: "Satoshi Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+    --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+
+    --shadow-2xs: 0 0 #0000;
+    --shadow-xs: 0 0 #0000;
+    --shadow-sm: 0 0 #0000;
+    /* Only floating surfaces (menus, dialogs) lift, on a hard offset. */
+    --shadow-md: 4px 4px 0 var(--lift);
+    --shadow-lg: 4px 4px 0 var(--lift);
+    --shadow-xl: 6px 6px 0 var(--lift);
+
+    --color-frame: var(--frame);
+    --color-gold: var(--gold);
+    --color-viz: var(--viz);
+    --color-sidebar-ring: var(--sidebar-ring);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar: var(--sidebar);
+    --color-chart-5: var(--chart-5);
+    --color-chart-4: var(--chart-4);
+    --color-chart-3: var(--chart-3);
+    --color-chart-2: var(--chart-2);
+    --color-chart-1: var(--chart-1);
+    --color-ring: var(--ring);
+    --color-input: var(--input);
+    --color-border: var(--border);
+    --color-destructive: var(--destructive);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-accent: var(--accent);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-muted: var(--muted);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-secondary: var(--secondary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary: var(--primary);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-popover: var(--popover);
+    --color-card-foreground: var(--card-foreground);
+    --color-card: var(--card);
+    --color-foreground: var(--foreground);
+    --color-background: var(--background);
+
+    --radius-xs: 0px;
+    --radius-sm: 0px;
+    --radius-md: 0px;
+    --radius-lg: 0px;
+    --radius-xl: 0px;
+    --radius-2xl: 0px;
+    --radius-3xl: 0px;
+    --radius-4xl: 0px;
+}
+
+/* Status colours. Dark mode redefines them below, so they need no dark: variants. */
+@theme static {
+    --color-sky-50: #eef5f8; --color-sky-100: #d8e8ef; --color-sky-200: #b3d1de; --color-sky-300: #82b3c9; --color-sky-400: #4f93b2; --color-sky-500: #2a7aa3; --color-sky-600: #1d5f80; --color-sky-700: #164f6b; --color-sky-800: #103f57; --color-sky-900: #0b2e40;
+    --color-emerald-50: #eef7f2; --color-emerald-100: #d5ebdf; --color-emerald-200: #aed6c0; --color-emerald-300: #7dbb9a; --color-emerald-400: #4c9c74; --color-emerald-500: #2f8a5c; --color-emerald-600: #247b50; --color-emerald-700: #1d6642; --color-emerald-800: #175234; --color-emerald-900: #113d27;
+    --color-amber-50: #fdf8e6; --color-amber-100: #fbefc8; --color-amber-200: #f6df92; --color-amber-300: #f5d35c; --color-amber-400: #fac212; --color-amber-500: #e0a800; --color-amber-600: #c79100; --color-amber-700: #9c7100; --color-amber-800: #7a5800; --color-amber-900: #5c4200;
+    --color-red-50: #fcefef; --color-red-100: #f8d9da; --color-red-200: #efb3b5; --color-red-300: #e3878a; --color-red-400: #d6585c; --color-red-500: #cf3a40; --color-red-600: #c4242a; --color-red-700: #a11d22; --color-red-800: #7f171b; --color-red-900: #5e1114;
+    --color-zinc-50: #f4f7f9; --color-zinc-100: #eef3f6; --color-zinc-200: #dde6ea; --color-zinc-300: #c9d5db; --color-zinc-400: #a9b8c0; --color-zinc-500: #8a9aa3; --color-zinc-600: #5c707b; --color-zinc-700: #3d4f5a; --color-zinc-800: #24343e; --color-zinc-900: #0e1c25;
+}
+
+/* White mode */
+:root {
+    color-scheme: light;
+    --lift: rgb(16 63 87 / 0.12);
+    --viz: #2a7aa3;
+    --viz-grid: #e8eef1;
+    --viz-axis: #c9d5db;
+    --frame: #eef3f6;
+    --background: #ffffff;
+    --foreground: #0e1c25;
+    --card: #ffffff;
+    --card-foreground: #0e1c25;
+    --popover: #ffffff;
+    --popover-foreground: #0e1c25;
+    --primary: #103f57;
+    --primary-foreground: #ffffff;
+    --secondary: #eef3f6;
+    --secondary-foreground: #103f57;
+    --muted: #f4f7f9;
+    --muted-foreground: #51626d;
+    --accent: #eef3f6;
+    --accent-foreground: #0e1c25;
+    --destructive: #c4242a;
+    --positive: #247b50;
+    --gold: #c79100;
+    --border: #dde6ea;
+    --input: #c9d5db;
+    --ring: #2a7aa3;
+    --chart-1: #2a7aa3;
+    --chart-2: #c79100;
+    --chart-3: #9dbccb;
+    --chart-4: #8a9aa3;
+    --chart-5: #c4242a;
+    --radius: 0rem;
+    --sidebar: #eef3f6;
+    --sidebar-foreground: #3d4f5a;
+    --sidebar-primary: #103f57;
+    --sidebar-primary-foreground: #ffffff;
+    --sidebar-accent: #dfe8ed;
+    --sidebar-accent-foreground: #0e1c25;
+    --sidebar-border: #dde6ea;
+    --sidebar-ring: #2a7aa3;
+}
+
+/* Black mode */
+.dark {
+    color-scheme: dark;
+    --lift: rgb(0 0 0 / 0.45);
+    --viz: #4f93b2;
+    --viz-grid: #1c2d37;
+    --viz-axis: #2d414d;
+    --frame: #0a141a;
+    --background: #0f1c24;
+    --foreground: #e3eaee;
+    --card: #0f1c24;
+    --card-foreground: #e3eaee;
+    --popover: #142530;
+    --popover-foreground: #e3eaee;
+    --primary: #82b3c9;
+    --primary-foreground: #08151c;
+    --secondary: #172a35;
+    --secondary-foreground: #b3d1de;
+    --muted: #13232c;
+    --muted-foreground: #93a5af;
+    --accent: #172a35;
+    --accent-foreground: #e3eaee;
+    --destructive: #e3787c;
+    --positive: #7dbb9a;
+    --gold: #f5d35c;
+    --border: #22343f;
+    --input: #31485a;
+    --ring: #4f93b2;
+    --chart-1: #4f93b2;
+    --chart-2: #e0a800;
+    --chart-3: #3d6378;
+    --chart-4: #6b7f8a;
+    --chart-5: #e3787c;
+    --sidebar: #0a141a;
+    --sidebar-foreground: #a9b8c0;
+    --sidebar-primary: #82b3c9;
+    --sidebar-primary-foreground: #08151c;
+    --sidebar-accent: #172a35;
+    --sidebar-accent-foreground: #e3eaee;
+    --sidebar-border: #22343f;
+    --sidebar-ring: #4f93b2;
+    /* Low steps become dark grounds and high steps light inks. */
+    --color-sky-50: #132936; --color-sky-100: #153140; --color-sky-200: #183a4d; --color-sky-300: #1c4b64; --color-sky-400: #236283; --color-sky-500: #4f93b2; --color-sky-600: #82b3c9; --color-sky-700: #b3d1de; --color-sky-800: #d8e8ef; --color-sky-900: #eef5f8;
+    --color-emerald-50: #132b2c; --color-emerald-100: #163430; --color-emerald-200: #193f36; --color-emerald-300: #1f5340; --color-emerald-400: #276e4e; --color-emerald-500: #4c9c74; --color-emerald-600: #7dbb9a; --color-emerald-700: #aed6c0; --color-emerald-800: #d5ebdf; --color-emerald-900: #eef7f2;
+    --color-amber-50: #2c301f; --color-amber-100: #3d3b1c; --color-amber-200: #524918; --color-amber-300: #786212; --color-amber-400: #ac8509; --color-amber-500: #fac212; --color-amber-600: #f5d35c; --color-amber-700: #f6df92; --color-amber-800: #fbefc8; --color-amber-900: #fdf8e6;
+    --color-red-50: #2a2028; --color-red-100: #39232a; --color-red-200: #4c262d; --color-red-300: #6f2b32; --color-red-400: #9f3239; --color-red-500: #d6585c; --color-red-600: #e3878a; --color-red-700: #efb3b5; --color-red-800: #f8d9da; --color-red-900: #fcefef;
+    --color-zinc-50: #202e36; --color-zinc-100: #2a3840; --color-zinc-200: #36444d; --color-zinc-300: #4c5b64; --color-zinc-400: #6b7a83; --color-zinc-500: #a9b8c0; --color-zinc-600: #c9d5db; --color-zinc-700: #dde6ea; --color-zinc-800: #eef3f6; --color-zinc-900: #f4f7f9;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans antialiased;
+  }
+  body {
+    @apply bg-frame text-foreground;
+  }
+  h1, h2, h3 {
+    font-family: var(--font-heading);
+    font-weight: 700;
+    letter-spacing: -0.015em;
+  }
+  ::selection {
+    background: #fac212;
+    color: #06141c;
+  }
+  button:not(:disabled), [role="button"]:not(:disabled), summary {
+    cursor: pointer;
+  }
+}
+
+@layer utilities {
+  /* Headline figures, with digits that line up. */
+  .figure {
+    font-family: var(--font-heading);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+}
+
+/* Article previews follow the theme tokens. */
+.prose {
+  --tw-prose-body: var(--foreground);
+  --tw-prose-headings: var(--foreground);
+  --tw-prose-lead: var(--muted-foreground);
+  --tw-prose-links: var(--primary);
+  --tw-prose-bold: var(--foreground);
+  --tw-prose-counters: var(--muted-foreground);
+  --tw-prose-bullets: var(--input);
+  --tw-prose-hr: var(--border);
+  --tw-prose-quotes: var(--foreground);
+  --tw-prose-quote-borders: var(--gold);
+  --tw-prose-captions: var(--muted-foreground);
+  --tw-prose-code: var(--foreground);
+  --tw-prose-pre-code: var(--foreground);
+  --tw-prose-pre-bg: var(--muted);
+  --tw-prose-th-borders: var(--input);
+  --tw-prose-td-borders: var(--border);
+}

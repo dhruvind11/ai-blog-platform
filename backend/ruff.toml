@@ -1,0 +1,12 @@
+line-length = 140
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+# S105 only flags constants here. TypeVar generics are fine as they are.
+ignore = ["S101", "S105", "UP046", "UP047"]
+
+[lint.per-file-ignores]
+"tests/*" = ["S", "E501"]
+"app/services/platform_catalog.py" = ["E501"]
+"migrations/*" = ["E501"]

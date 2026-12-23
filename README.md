@@ -1,0 +1,127 @@
+# AI Blog Platform
+
+Researches a topic, writes a sourced blog, adapts it for up to eight external platforms and tracks what you
+publish and which backlinks are live. It prepares content only: **you publish everything yourself**, and nothing
+connects to your website, CMS or any platform account.
+
+## How it works
+
+```
+topic > research > validate > write > SEO > fact check > YOUR APPROVAL
+      > adapt for chosen platforms > backlinks > image prompts > YOUR FINAL REVIEW > package
+```
+
+The workflow runs in LangGraph and saves a checkpoint after each step, so it survives restarts, waits for approval
+as long as needed, and retries from the step that failed.
+
+| Part | Technology |
+| --- | --- |
+| `frontend/` | React, TypeScript, Vite, Tailwind, shadcn/ui, TanStack Query |
+| `backend/app/api` | FastAPI routes under `/api/v1` |
+| `backend/app/graph`, `agents`, `prompts` | LangGraph workflow, eight agents and their prompts |
+| `backend/app/services` | Research, SEO, platforms, backlinks, images, exports, LLM providers |
+| `backend/app/workers` | Celery jobs |
+| Data | PostgreSQL (content and checkpoints), Redis (queue, cache, rate limits) |
+
+## Run locally without Docker
+
+Needs Python 3.12+ and Node 22.12+. An embedded PostgreSQL is downloaded with the Python packages; Redis is not needed.
+
+```bash
+cd backend
+python -m venv .venv
+.venv\Scripts\activate          # Linux or macOS: source .venv/bin/activate
+pip install -r requirements-dev.txt
+copy .env.example .env          # Linux or macOS: cp. Then add GEMINI_API_KEY
+python scripts/dev.py
+```
+
+In a second terminal:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:5173. **The first account you create becomes the administrator**, then sign-up closes.
+API documentation is at http://localhost:8000/api/docs.
+
+## Deploy on Ubuntu with Docker
+
+1. Install Docker Engine with the Compose plugin.
+2. Copy `backend/.env.example` to `backend/.env`. Set `GEMINI_API_KEY`, `JWT_SECRET` and `POSTGRES_PASSWORD`.
+3. Start it:
+
+   ```bash
+   docker compose --env-file backend/.env up -d --build
+   ```
+
+4. The app listens on `127.0.0.1:8080` only. Put HTTPS in front of it, for example with Nginx and Certbot on the host:
+
+   ```nginx
+   server {
+       server_name blog.example.com;
+       client_max_body_size 12m;
+       location / {
+           proxy_pass http://127.0.0.1:8080;
+           proxy_set_header Host $host;
+           proxy_set_header X-Forwarded-For $remote_addr;
+           proxy_read_timeout 300s;
+       }
+   }
+   ```
+
+5. Open the site **straight away** and create the first account, because it becomes the administrator.
+
+Sign-in needs HTTPS (or `localhost`), because the session cookie is marked secure.
+
+Useful commands:
+
+```bash
+docker compose --env-file backend/.env logs -f api worker
+docker compose --env-file backend/.env exec -T postgres pg_dump -U blog blog > backup.sql   # also back up the "storage" volume
+```
+
+Updating is the same `up -d --build` command. Migrations run before the API starts.
+
+## Keeping costs down
+
+- Research is cached (7 days by default, 1 day at most when facts are time-sensitive). Identical AI requests reuse the saved answer.
+- SEO scoring, similarity checks, link checks and claim detection are rule-based and use no tokens.
+- You can regenerate a single section, field or platform. A fact check only covers sentences that changed.
+- Your website version reuses the original article. Each external platform costs one request, so pick only those that fit.
+- Daily request and token limits stop further calls. Set them in **AI Settings**.
+
+**AI Usage & Costs** shows token counts reported by the provider and estimates at list price. It never guesses missing
+numbers. Your provider's billing page is the authority.
+
+### Providers
+
+Gemini is the primary provider. Its Flash models have a rate-limited free tier
+([pricing](https://aistudio.google.com/docs/pricing)), and Google may use free-tier content to improve its products.
+Grok is an optional fallback and is **off by default**, because xAI's [pricing](https://docs.grok.com/docs/pricing)
+lists no free API tier. Model names change: edit them in **AI Settings**, with no code change.
+
+### Better research
+
+Without extra keys, sources come from GDELT and Hacker News, which is thin for many niches and can be slow. Research that
+finds too little evidence stops and says so instead of inventing facts. For better results:
+
+1. Paste trusted source URLs when you start a blog, or
+2. set `TAVILY_API_KEY` for web search, or
+3. set `HTTP_CONTACT` to enable Wikipedia.
+
+## Limits to know about
+
+- Facts must include a quote found in the source page. That proves where a claim came from, not that the source is right.
+- Link checks read the page's HTML. Pages that need a login or JavaScript are reported as inaccessible; record those by hand.
+- A detected link does not mean a search engine indexed it. `nofollow`, `ugc` and `sponsored` are reported only when seen.
+- Platform rules in the app are guidance. Check each platform's current policy, especially on AI-written content.
+
+## Tests
+
+```bash
+cd backend && ruff check . && pytest      # real PostgreSQL, scripted AI provider, no network
+cd frontend && npm run build && npm run lint
+```

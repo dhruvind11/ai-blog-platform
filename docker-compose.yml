@@ -1,0 +1,90 @@
+# Start with: docker compose --env-file backend/.env up -d --build
+name: ai-blog-platform
+
+x-backend: &backend
+  build: ./backend
+  image: ai-blog-platform-backend
+  env_file: backend/.env
+  environment:
+    ENVIRONMENT: production
+    DATABASE_URL: postgresql+psycopg://blog:${POSTGRES_PASSWORD:?Set it in backend/.env and pass --env-file backend/.env}@postgres:5432/blog
+    REDIS_URL: redis://redis:6379/0
+    TASK_BACKEND: celery
+    STORAGE_DIR: /data/storage
+  volumes:
+    - storage:/data/storage
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: blog
+      POSTGRES_DB: blog
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U blog -d blog"]
+      interval: 5s
+      retries: 12
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    # Queued jobs survive a restart.
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 12
+    restart: unless-stopped
+
+  # Applies migrations, creates checkpoint tables and adds the nine platforms, then exits.
+  migrate:
+    <<: *backend
+    command: ["python", "-m", "app.bootstrap"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/health', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+
+  worker:
+    <<: *backend
+    command: ["celery", "-A", "app.workers.tasks", "worker", "--loglevel", "info", "--concurrency", "2"]
+    stop_grace_period: 2m
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  web:
+    build: ./frontend
+    # Local only. Put a TLS proxy on the host in front of it (see README).
+    ports:
+      - "127.0.0.1:${HTTP_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres:
+  redis:
+  storage:
