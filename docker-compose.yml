@@ -47,8 +47,6 @@ services:
     <<: *backend
     command: ["python", "-m", "app.bootstrap"]
     restart: "no"
-    # Coolify only: this one-off job must not count towards app health.
-    exclude_from_hc: true
     depends_on:
       postgres:
         condition: service_healthy
