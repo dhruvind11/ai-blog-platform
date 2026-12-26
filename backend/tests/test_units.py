@@ -14,7 +14,7 @@ from app.models import BlogResearch, LLMUsageLog, RefreshToken
 from app.services import http_fetch, link_checker, research_service, settings_service
 from app.services.http_fetch import FetchedPage
 from app.services.llm.base import ProviderResponse, QuotaExhausted, RateLimited, compact_schema
-from app.services.llm.grok import GrokProvider
+from app.services.llm.openai_api import ChatProvider, ResponsesProvider
 from app.services.llm.pricing import estimate_cost
 from app.services.llm.provider_manager import ProviderManager, set_llm
 from tests.fakes import FakeProvider
@@ -107,7 +107,7 @@ def test_no_key_gives_a_clear_error(client, admin):
     set_llm(ProviderManager({}))
     response = admin.post(f"{API}/topics/discover", json={"niche": "gardening"})
     # Discovery gathers live headlines first, so only the AI step can fail.
-    assert response.status_code == 503 and "GEMINI_API_KEY" in response.json()["error"]["message"]
+    assert response.status_code == 503 and "AI Settings" in response.json()["error"]["message"]
 
 
 def test_pricing_uses_dated_rates_and_never_guesses():
@@ -138,18 +138,81 @@ def test_grok_request_and_error_mapping():
     from app.services.llm.base import ProviderRequest
 
     request = ProviderRequest("grok-4.3", "sys", "hello", compact_schema(Answer), 500, 10)
-    result = GrokProvider("k", "https://api.example/v1", httpx.MockTransport(handler)).generate(request)
+    result = ResponsesProvider("grok", "Grok", "k", "https://api.example/v1", httpx.MockTransport(handler)).generate(request)
     assert (result.text, result.input_tokens, result.cached_tokens) == ('{"text":"hi"}', 7, 2)
     assert seen["path"] == "/v1/responses" and seen["text"]["format"]["type"] == "json_schema"
 
     def failing(code, body):
         transport = httpx.MockTransport(lambda _: httpx.Response(code, text=body))
-        return GrokProvider("k", "https://api.example/v1", transport)
+        return ResponsesProvider("grok", "Grok", "k", "https://api.example/v1", transport)
 
     with pytest.raises(RateLimited):
         failing(429, "too many requests").generate(request)
     with pytest.raises(QuotaExhausted):
         failing(403, "You have run out of credits").generate(request)
+
+
+def test_openai_errors_are_told_apart():
+    from app.services.llm.base import ProviderConfigError, ProviderRequest
+
+    request = ProviderRequest("gpt-6-luna", "s", "p", compact_schema(Answer), 500, 10)
+
+    def failing(status, message, **error):
+        transport = httpx.MockTransport(lambda _: httpx.Response(status, json={"error": {"message": message, **error}}))
+        ResponsesProvider("openai", "OpenAI", "sk-secret-value", "https://a.example/v1", transport).generate(request)
+
+    with pytest.raises(QuotaExhausted):
+        failing(429, "No balance", code="credit_balance_exhausted", type="insufficient_quota")
+    with pytest.raises(RateLimited):
+        failing(429, "Slow down. Raise limits at /account/billing", code="rate_limit_exceeded")
+    with pytest.raises(ProviderConfigError) as caught:
+        failing(401, "Incorrect API key: sk-secret-value")
+    assert "sk-secret-value" not in str(caught.value)
+
+
+def test_models_without_reasoning_still_work():
+    import json
+
+    from app.services.llm.base import ProviderRequest
+
+    bodies = []
+
+    def handler(request):
+        bodies.append(json.loads(request.content))
+        if "reasoning" in bodies[-1]:
+            return httpx.Response(400, json={"error": {"message": "Unsupported parameter: 'reasoning.effort'"}})
+        return httpx.Response(200, json={"output": [{"type": "message", "content": [{"type": "output_text", "text": "{}"}]}]})
+
+    provider = ResponsesProvider("openai", "OpenAI", "k", "https://a.example/v1", httpx.MockTransport(handler), strict=False)
+    request = ProviderRequest("old-model", "s", "p", {}, 500, 10)
+    provider.generate(request), provider.generate(request)
+    assert ["reasoning" in b for b in bodies] == [True, False, False], "the rejection is remembered"
+    assert bodies[0]["text"]["format"]["strict"] is False
+
+
+def test_chat_provider_steps_down_to_a_supported_format():
+    import json
+
+    from app.services.llm.base import ProviderRequest
+
+    formats = []
+
+    def handler(request):
+        body = json.loads(request.content)
+        formats.append((body.get("response_format") or {}).get("type"))
+        assert request.url.path == "/v1/chat/completions"
+        if formats[-1] == "json_schema":
+            return httpx.Response(400, text="response_format type is unavailable")
+        content = '<think>hmm</think>\n```json\n{"text":"hi"}\n```'
+        usage = {"prompt_tokens": 7, "completion_tokens": 3}
+        return httpx.Response(200, json={"choices": [{"message": {"content": content}, "finish_reason": "stop"}], "usage": usage})
+
+    provider = ChatProvider("x", "X", "k", "https://a.example/v1", httpx.MockTransport(handler))
+    request = ProviderRequest("m", "s", "p", compact_schema(Answer), 500, 10)
+    result = provider.generate(request)
+    assert (result.text, result.input_tokens, result.output_tokens, result.truncated) == ('{"text":"hi"}', 7, 3, False)
+    provider.generate(request)
+    assert formats == ["json_schema", "json_object", "json_object"], "the working format is remembered"
 
 
 def test_compact_schema_keeps_fields_named_like_keywords():
@@ -301,6 +364,124 @@ def test_settings_never_expose_keys(admin, monkeypatch):
     assert response.json()["providers"][0]["configured"] is True
     assert "super-secret-key" not in response.text
     assert admin.put(f"{API}/settings", json={"min_sources": 5, "max_sources": 2}).status_code == 422
+
+
+CUSTOM = {
+    "name": "My Service", "base_url": "https://llm.example.com/v1/", "light_model": "small", "heavy_model": "big",
+    "api_key": "custom-secret-key-1234",
+}
+
+
+def provider(response, slug):
+    return next(p for p in response.json()["providers"] if p["slug"] == slug)
+
+
+def test_saved_keys_are_encrypted_hidden_and_used_without_restart(admin, monkeypatch):
+    from app.core.config import get_settings
+    from app.models import AIProvider, AuditLog
+    from app.services import provider_service
+
+    used = []
+
+    def build(connection):
+        used.append((connection.slug, connection.api_key))
+        return FakeProvider(connection.slug)
+
+    monkeypatch.setattr("app.services.llm.provider_manager.build_provider", build)
+    manager = ProviderManager()
+    models = {"light_model": "gpt-6-luna", "heavy_model": "gpt-6.1-terra"}
+    response = admin.put(f"{API}/settings/providers/openai", json=models | {"api_key": "  sk-first-secret-abcd "})
+    assert response.status_code == 200 and "sk-first" not in response.text
+    saved = provider(response, "openai")
+    assert (saved["key_source"], saved["key_hint"], saved["configured"]) == ("saved", "abcd", True)
+
+    configure(primary_provider="openai")
+    ask(manager, use_cache=False), ask(manager, use_cache=False)
+    admin.put(f"{API}/settings/providers/openai", json=models | {"api_key": "sk-second-secret-wxyz"})
+    admin.put(f"{API}/settings/providers/openai", json=models | {"api_key": ""})  # empty keeps the key
+    ask(manager, use_cache=False)
+    assert used == [("openai", "sk-first-secret-abcd"), ("openai", "sk-second-secret-wxyz")]
+
+    with session_scope() as db:
+        assert "sk-" not in db.scalar(select(AIProvider.encrypted_key).where(AIProvider.slug == "openai"))
+        assert not any("sk-" in str(entry.detail) for entry in db.scalars(select(AuditLog)))
+        secret = get_settings().jwt_secret
+        monkeypatch.setattr(get_settings(), "jwt_secret", type(secret)("another-secret-another-secret-another"))
+        openai = next(p for p in provider_service.describe_all(db) if p.slug == "openai")
+        assert (openai.key_source, openai.configured) == ("unreadable", False)
+        monkeypatch.setattr(get_settings(), "jwt_secret", secret)
+
+    assert provider(admin.delete(f"{API}/settings/providers/openai/key"), "openai")["key_source"] == "none"
+    with pytest.raises(LLMUnavailable, match="OpenAI GPT"):
+        ask(manager, use_cache=False)
+
+
+def test_custom_provider_lifecycle(admin):
+    response = admin.post(f"{API}/settings/providers", json=CUSTOM)
+    assert response.status_code == 201 and CUSTOM["api_key"] not in response.text
+    added = provider(response, "my-service")
+    assert added["base_url"] == "https://llm.example.com/v1" and added["configured"]
+    assert provider(admin.post(f"{API}/settings/providers", json=CUSTOM), "my-service-2")
+
+    url = f"{API}/settings/providers/my-service"
+    moved = CUSTOM | {"base_url": "https://elsewhere.example.com/v1", "api_key": ""}
+    assert admin.put(url, json=moved).status_code == 422, "a saved key must not follow a changed address"
+    assert admin.put(url, json=moved | {"api_key": "another-secret-key-9"}).status_code == 200
+
+    config = admin.get(f"{API}/settings").json()["config"]
+    assert admin.put(f"{API}/settings", json=config | {"primary_provider": "nope"}).status_code == 422
+    assert admin.put(f"{API}/settings", json=config | {"primary_provider": "my-service"}).status_code == 200
+    assert admin.delete(url).status_code == 409, "in use"
+    admin.put(f"{API}/settings", json=config)
+    assert admin.delete(url).status_code == 204
+    assert admin.delete(f"{API}/settings/providers/gemini").status_code == 409
+
+
+@pytest.mark.parametrize(
+    ("url", "status"),
+    [
+        ("http://llm.example.com/v1", 422),
+        ("http://169.254.169.254/v1", 422),
+        ("https://user:pass@llm.example.com", 422),
+        ("ftp://localhost", 422),
+        ("https://llm.example.com:bad/v1", 422),
+        ("http://localhost:11434/v1", 201),
+        ("https://llm.example.com/v1/chat/completions", 201),
+    ],
+)
+def test_provider_addresses_are_checked(admin, url, status):
+    response = admin.post(f"{API}/settings/providers", json=CUSTOM | {"base_url": url, "api_key": None})
+    assert response.status_code == status, response.text
+    if status == 201:
+        assert provider(response, "my-service")["configured"] is ("localhost" in url)
+
+
+def test_connection_test_reports_success_and_failure(admin, monkeypatch):
+    from app.services.llm.base import ProviderConfigError
+
+    fake = FakeProvider("openai")
+    monkeypatch.setattr("app.services.llm.provider_manager.build_provider", lambda _: fake)
+    url = f"{API}/settings/providers/openai/test"
+    assert admin.post(url).status_code == 503, "no key yet"
+    models = {"light_model": "a", "heavy_model": "b", "api_key": "sk-something-long"}
+    admin.put(f"{API}/settings/providers/openai", json=models)
+    fake.raw = [ProviderResponse('{"reply":"ok"}'), ProviderResponse('{"reply":"ok"}')]
+    assert admin.post(url).json()["ok"] is True
+    assert [c.model for c in fake.calls] == ["a", "b"]
+    fake.failures = [ProviderConfigError("unknown model")]
+    assert admin.post(url).json() == {"ok": False, "message": "a: unknown model"}
+
+
+def test_only_administrators_manage_providers(client, admin):
+    body = {"email": "ed@example.com", "password": "another long password", "role": "editor"}
+    admin.post(f"{API}/users", json=body)
+    admin.post(f"{API}/settings/providers", json=CUSTOM)
+    token = client.post(f"{API}/auth/login", json=body).json()["access_token"]
+    editor = {"Authorization": f"Bearer {token}"}
+    assert client.post(f"{API}/settings/providers", headers=editor, json=CUSTOM).status_code == 403
+    assert client.delete(f"{API}/settings/providers/my-service", headers=editor).status_code == 403
+    assert client.post(f"{API}/settings/providers/my-service/test", headers=editor).status_code == 403
+    assert provider(client.get(f"{API}/settings", headers=editor), "my-service")["key_hint"] == ""
 
 
 def test_discovered_pages_must_match_the_query(monkeypatch):

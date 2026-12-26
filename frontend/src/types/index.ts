@@ -393,14 +393,23 @@ export interface UsageReport {
   cost_note: string
 }
 
-export type ProviderName = 'gemini' | 'grok'
+export interface Provider {
+  slug: string
+  name: string
+  base_url: string
+  light_model: string
+  heavy_model: string
+  is_builtin: boolean
+  configured: boolean
+  key_source: 'saved' | 'environment' | 'none' | 'unreadable'
+  key_hint: string
+  note: string
+}
 
 export interface AutomationConfig {
-  primary_provider: ProviderName
-  secondary_provider: ProviderName
+  primary_provider: string
+  secondary_provider: string
   fallback_enabled: boolean
-  gemini_models: { light: string; heavy: string }
-  grok_models: { light: string; heavy: string }
   max_output_tokens_light: number
   max_output_tokens_heavy: number
   max_retries: number
@@ -421,7 +430,7 @@ export interface AutomationConfig {
 
 export interface SettingsInfo {
   config: AutomationConfig
-  providers: { name: ProviderName; configured: boolean; free_tier_note: string }[]
+  providers: Provider[]
   web_search_configured: boolean
 }
 

@@ -7,6 +7,7 @@ retries, quota cooldowns, opt-in fallback, output validation and usage logging.
 import hashlib
 import json
 import logging
+import threading
 import time
 import uuid
 from contextvars import ContextVar
@@ -16,12 +17,11 @@ from typing import TypeVar
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import func, select
 
-from app.core.config import get_settings
 from app.core.errors import LLMUnavailable, UsageLimitReached
 from app.database.session import session_scope
 from app.models import LLMUsageLog
 from app.schemas.settings import AutomationConfig
-from app.services import cache_service, settings_service
+from app.services import cache_service, provider_service, settings_service
 from app.services.llm.base import (
     LLMProvider,
     ProviderError,
@@ -33,8 +33,9 @@ from app.services.llm.base import (
     compact_schema,
 )
 from app.services.llm.gemini import GeminiProvider
-from app.services.llm.grok import GrokProvider
+from app.services.llm.openai_api import ChatProvider, ResponsesProvider
 from app.services.llm.pricing import estimate_cost
+from app.services.provider_service import Connection
 
 log = logging.getLogger(__name__)
 T = TypeVar("T", bound=BaseModel)
@@ -55,7 +56,22 @@ class InvalidOutput(ProviderError):
 
 class ProviderManager:
     def __init__(self, providers: dict[str, LLMProvider] | None = None):
-        self._providers = providers if providers is not None else _providers_from_env()
+        self._fixed = providers  # for tests; otherwise providers come from the database
+        self._clients: dict[str, tuple[Connection, LLMProvider]] = {}
+        self._lock = threading.Lock()
+
+    def _provider(self, connection: Connection) -> LLMProvider | None:
+        """Reuses a client until its settings change, so new keys apply without a restart."""
+        if self._fixed is not None:
+            return self._fixed.get(connection.slug)
+        if not connection.configured:
+            return None
+        with self._lock:
+            known = self._clients.get(connection.slug)
+            if known is None or known[0] != connection:
+                known = (connection, build_provider(connection))
+                self._clients[connection.slug] = known
+            return known[1]
 
     def generate(
         self,
@@ -70,8 +86,9 @@ class ProviderManager:
     ) -> T:
         with session_scope() as db:
             cfg = settings_service.get_config(db)
+            connections = provider_service.connections(db)
 
-        candidates = self._candidates(cfg, tier)
+        candidates = self._candidates(cfg, connections, tier)
         json_schema = compact_schema(schema)
         default_max = cfg.max_output_tokens_heavy if tier == "heavy" else cfg.max_output_tokens_light
         max_tokens = min(max_output_tokens or default_max, default_max)
@@ -100,21 +117,21 @@ class ProviderManager:
             return result
         raise LLMUnavailable("No AI provider could complete this request. " + " | ".join(failures))
 
-    def _candidates(self, cfg: AutomationConfig, tier: Tier) -> list[tuple[LLMProvider, str]]:
+    def _candidates(
+        self, cfg: AutomationConfig, connections: dict[str, Connection], tier: Tier
+    ) -> list[tuple[LLMProvider, str]]:
         order = [cfg.primary_provider]
         if cfg.fallback_enabled and cfg.secondary_provider != cfg.primary_provider:
             order.append(cfg.secondary_provider)
-        models = {"gemini": cfg.gemini_models, "grok": cfg.grok_models}
+        chosen = [connections[slug] for slug in order if slug in connections]
         found = [
-            (self._providers[name], getattr(models[name], tier))
-            for name in order
-            if name in self._providers
+            (provider, c.heavy_model if tier == "heavy" else c.light_model)
+            for c in chosen
+            if (provider := self._provider(c))
         ]
         if not found:
-            raise LLMUnavailable(
-                f"No API key is configured for {' or '.join(order)}. "
-                "Set GEMINI_API_KEY (or XAI_API_KEY) on the backend."
-            )
+            names = " or ".join(c.name for c in chosen) or "the selected provider"
+            raise LLMUnavailable(f"No API key is set for {names}. An administrator can add one in AI Settings.")
         return found
 
     def _attempt(
@@ -156,6 +173,38 @@ class ProviderManager:
                 _record(provider.name, request.model, agent, "success", response, latency, attempt)
                 return result
         raise AssertionError("unreachable")
+
+
+class _Ping(BaseModel):
+    reply: str
+
+
+def test_connection(connection: Connection) -> None:
+    """Makes one small real request per model. Raises ProviderError when it fails."""
+    with session_scope() as db:
+        cfg = settings_service.get_config(db)
+    provider = build_provider(connection)
+    for model in dict.fromkeys((connection.light_model, connection.heavy_model)):
+        _enforce_limits(cfg)
+        # Room for reasoning tokens, which count as output.
+        request = ProviderRequest(model, "You check connections.", 'Set reply to "ok".', compact_schema(_Ping), 1000, 30.0)
+        started = time.monotonic()
+        response: ProviderResponse | None = None
+        try:
+            response = provider.generate(request)
+            _parse(response, _Ping)
+        except ProviderError as exc:
+            latency = int((time.monotonic() - started) * 1000)
+            _record(connection.slug, model, "connection_test", exc.status, response, latency, error=str(exc))
+            raise type(exc)(f"{model}: {exc}") from exc
+        _record(connection.slug, model, "connection_test", "success", response, int((time.monotonic() - started) * 1000))
+        cache_service.delete(_cooldown_key(connection.slug, model))
+
+
+def clear_cooldown(connection: Connection) -> None:
+    """A new key may belong to an account that still has quota."""
+    for model in (connection.light_model, connection.heavy_model):
+        cache_service.delete(_cooldown_key(connection.slug, model))
 
 
 def _parse(response: ProviderResponse, schema: type[T]) -> T:
@@ -244,14 +293,14 @@ def _cooldown_key(provider: str, model: str) -> str:
     return f"llm:cooldown:{provider}:{model}"
 
 
-def _providers_from_env() -> dict[str, LLMProvider]:
-    env = get_settings()
-    providers: dict[str, LLMProvider] = {}
-    if env.gemini_api_key:
-        providers["gemini"] = GeminiProvider(env.gemini_api_key.get_secret_value())
-    if env.xai_api_key:
-        providers["grok"] = GrokProvider(env.xai_api_key.get_secret_value(), env.xai_base_url)
-    return providers
+def build_provider(connection: Connection) -> LLMProvider:
+    if connection.kind == "gemini":
+        return GeminiProvider(connection.api_key or "")
+    args = (connection.slug, connection.name, connection.api_key, connection.base_url)
+    if connection.kind == "responses":
+        # OpenAI's strict mode forbids optional fields. Pydantic checks the answer anyway.
+        return ResponsesProvider(*args, strict=False if connection.slug == "openai" else None)
+    return ChatProvider(*args)
 
 
 _manager: ProviderManager | None = None

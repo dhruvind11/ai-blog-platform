@@ -32,7 +32,7 @@ cd backend
 python -m venv .venv
 .venv\Scripts\activate          # Linux or macOS: source .venv/bin/activate
 pip install -r requirements-dev.txt
-copy .env.example .env          # Linux or macOS: cp. Then add GEMINI_API_KEY
+copy .env.example .env          # Linux or macOS: cp. GEMINI_API_KEY can also be added later in the app
 python scripts/dev.py
 ```
 
@@ -50,7 +50,7 @@ API documentation is at http://localhost:8000/api/docs.
 ## Deploy on Ubuntu with Docker
 
 1. Install Docker Engine with the Compose plugin.
-2. Copy `backend/.env.example` to `backend/.env`. Set `GEMINI_API_KEY`, `JWT_SECRET` and `POSTGRES_PASSWORD`.
+2. Copy `backend/.env.example` to `backend/.env`. Set `JWT_SECRET` and `POSTGRES_PASSWORD`. AI keys can go here or in **AI Settings**.
 3. Start it:
 
    ```bash
@@ -101,7 +101,18 @@ numbers. Your provider's billing page is the authority.
 Gemini is the primary provider. Its Flash models have a rate-limited free tier
 ([pricing](https://aistudio.google.com/docs/pricing)), and Google may use free-tier content to improve its products.
 Grok is an optional fallback and is **off by default**, because xAI's [pricing](https://docs.grok.com/docs/pricing)
-lists no free API tier. Model names change: edit them in **AI Settings**, with no code change.
+lists no free API tier. OpenAI GPT is also built in and is billed to your OpenAI account
+([pricing](https://developers.openai.com/api/docs/pricing)).
+
+In **AI Settings** an administrator can, without a restart:
+
+- add or replace the API key of a provider and test it,
+- change model names, and choose the primary and fallback provider,
+- add any other service with an OpenAI-compatible Chat Completions API, such as OpenRouter, DeepSeek, Groq, Mistral or a
+  local Ollama server. From Docker, reach a server on the host at `http://host.docker.internal:PORT`.
+
+Keys saved in the app are encrypted with a key derived from `JWT_SECRET`, are never sent to the browser, and win over keys
+in `backend/.env`. If you change `JWT_SECRET`, enter them again. Cost estimates exist only for models with a known list price.
 
 ### Better research
 

@@ -18,7 +18,7 @@ export default function Dashboard() {
   const settings = useSettings()
   const data = overview.data
   const waiting = workflows.data?.items.filter((w) => w.status.startsWith('awaiting') || w.status === 'failed') ?? []
-  const primary = settings.data?.providers.find((p) => p.name === settings.data.config.primary_provider)
+  const primary = settings.data?.providers.find((p) => p.slug === settings.data.config.primary_provider)
 
   return (
     <>
@@ -34,9 +34,12 @@ export default function Dashboard() {
       />
       {primary && !primary.configured && (
         <div className="mb-5">
-          <Notice title="No AI provider key is set">
-            Add {primary.name === 'gemini' ? 'GEMINI_API_KEY' : 'XAI_API_KEY'} to the backend environment and restart it. AI
-            steps cannot run until then.
+          <Notice title={`No API key is set for ${primary.name}`}>
+            AI steps cannot run until an administrator adds one in{' '}
+            <Link to="/ai-settings" className="underline underline-offset-2">
+              AI Settings
+            </Link>
+            .
           </Notice>
         </div>
       )}

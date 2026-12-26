@@ -7,7 +7,7 @@ from alembic.config import Config
 
 from app.database.session import session_scope
 from app.graph.checkpointer import close_checkpointer, get_checkpointer
-from app.services import platform_catalog
+from app.services import platform_catalog, provider_service
 
 
 def main() -> None:
@@ -18,6 +18,7 @@ def main() -> None:
     get_checkpointer().setup()  # LangGraph creates and migrates its own tables
     with session_scope() as db:
         platform_catalog.seed(db)
+        provider_service.seed(db)
     close_checkpointer()
     print("Database is ready.")
 

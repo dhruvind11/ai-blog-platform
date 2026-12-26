@@ -1,9 +1,13 @@
+import base64
 import hashlib
 import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
 
 import jwt
+from cryptography.fernet import Fernet, InvalidToken
+from cryptography.hazmat.primitives.hashes import SHA256
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from pwdlib import PasswordHash
 
 from app.core.config import get_settings
@@ -56,3 +60,21 @@ def new_refresh_token() -> str:
 
 def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _cipher() -> Fernet:
+    """Derived from JWT_SECRET, so a leaked database alone does not reveal saved keys."""
+    kdf = HKDF(algorithm=SHA256(), length=32, salt=None, info=b"ai-provider-keys")
+    return Fernet(base64.urlsafe_b64encode(kdf.derive(get_settings().jwt_secret.get_secret_value().encode())))
+
+
+def encrypt_secret(value: str) -> str:
+    return _cipher().encrypt(value.encode()).decode()
+
+
+def decrypt_secret(token: str) -> str | None:
+    """None when JWT_SECRET changed since the value was saved."""
+    try:
+        return _cipher().decrypt(token.encode()).decode()
+    except InvalidToken:
+        return None

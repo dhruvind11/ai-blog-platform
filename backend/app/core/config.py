@@ -1,4 +1,4 @@
-"""Environment configuration. Secrets live here only and never reach the API."""
+"""Environment configuration. Secrets never reach the API. AI keys can also be saved, encrypted, in the app."""
 
 from functools import lru_cache
 from pathlib import Path
@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     cors_origins: list[str] = []
 
     gemini_api_key: SecretStr | None = None
+    openai_api_key: SecretStr | None = None
     xai_api_key: SecretStr | None = None
     xai_base_url: str = "https://api.grok.com/v1"
     tavily_api_key: SecretStr | None = None

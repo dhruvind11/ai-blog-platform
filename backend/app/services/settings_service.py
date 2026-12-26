@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.models import BlogAutomationSettings
-from app.schemas.settings import AutomationConfig, ProviderStatus, SettingsOut
+from app.schemas.settings import AutomationConfig, SettingsOut
+from app.services import provider_service
 
 
 def get_config(db: Session) -> AutomationConfig:
@@ -26,22 +27,9 @@ def save_config(db: Session, config: AutomationConfig, user_id: uuid.UUID) -> No
     )
 
 
-def describe(db: Session) -> SettingsOut:
-    env = get_settings()
+def describe(db: Session, include_hint: bool = False) -> SettingsOut:
     return SettingsOut(
         config=get_config(db),
-        providers=[
-            ProviderStatus(
-                name="gemini",
-                configured=env.gemini_api_key is not None,
-                free_tier_note="Flash models have a rate-limited free tier. Google may use free-tier "
-                "content to improve its products.",
-            ),
-            ProviderStatus(
-                name="grok",
-                configured=env.xai_api_key is not None,
-                free_tier_note="xAI's documentation lists no free API tier, so calls are normally billed.",
-            ),
-        ],
-        web_search_configured=env.tavily_api_key is not None,
+        providers=provider_service.describe_all(db, include_hint),
+        web_search_configured=get_settings().tavily_api_key is not None,
     )

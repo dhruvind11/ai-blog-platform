@@ -21,7 +21,7 @@ def _database_url() -> str:
     return server.get_uri().replace("postgresql://", "postgresql+psycopg://", 1)
 
 
-# Must be set before the app is imported. Empty keys mean no real API is ever called.
+# Must be set before the app is imported.
 os.environ |= {
     "DATABASE_URL": _database_url(),
     "ENVIRONMENT": "test",
@@ -31,19 +31,17 @@ os.environ |= {
     "STORAGE_DIR": str(_tmp / "storage"),
     "RATE_LIMIT_PER_MINUTE": "100000",
     "AUTH_RATE_LIMIT_PER_MINUTE": "100000",
-    "GEMINI_API_KEY": "",
-    "XAI_API_KEY": "",
-    "TAVILY_API_KEY": "",
 }
 
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
 from app import bootstrap  # noqa: E402
+from app.core.config import get_settings  # noqa: E402
 from app.database.base import Base  # noqa: E402
 from app.database.session import get_engine, session_scope  # noqa: E402
 from app.main import app  # noqa: E402
-from app.services import cache_service, platform_catalog, research_service, source_discovery  # noqa: E402
+from app.services import cache_service, platform_catalog, provider_service, research_service, source_discovery  # noqa: E402
 from app.services.http_fetch import FetchedPage  # noqa: E402
 from app.services.llm import provider_manager  # noqa: E402
 from app.services.llm.provider_manager import ProviderManager, set_llm  # noqa: E402
@@ -60,12 +58,16 @@ def database():
 
 
 @pytest.fixture(autouse=True)
-def clean():
+def clean(monkeypatch):
+    # A developer's .env may hold real keys. Without them no real API is ever called.
+    for key in ("gemini_api_key", "openai_api_key", "xai_api_key", "tavily_api_key"):
+        monkeypatch.setattr(get_settings(), key, None)
     tables = ", ".join(t.name for t in Base.metadata.sorted_tables)
     with get_engine().begin() as connection:
         connection.execute(text(f"TRUNCATE {tables} CASCADE"))
     with session_scope() as db:
         platform_catalog.seed(db)
+        provider_service.seed(db)
     cache_service._memory.clear()
     yield
     set_llm(None)

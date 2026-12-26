@@ -1,5 +1,5 @@
-"""SQLAlchemy models: the 17 specified tables plus refresh_tokens, audit_logs
-and content_exports."""
+"""SQLAlchemy models: the 17 specified tables plus refresh_tokens, audit_logs,
+content_exports and ai_providers."""
 
 import uuid
 from datetime import date, datetime
@@ -234,6 +234,23 @@ class BlogAutomationSettings(IdMixin, TimestampMixin, Base):
     key: Mapped[str] = mapped_column(String(50), unique=True, default="default")
     config: Mapped[Json] = _jsonb(dict)
     updated_by: Mapped[uuid.UUID | None] = _fk("users.id", "SET NULL")
+
+
+class AIProvider(IdMixin, TimestampMixin, Base):
+    """An AI service. `kind` is gemini, responses or chat (OpenAI-compatible)."""
+
+    __tablename__ = "ai_providers"
+
+    slug: Mapped[str] = mapped_column(String(30), unique=True)
+    name: Mapped[str] = mapped_column(String(60))
+    kind: Mapped[str] = mapped_column(String(20))
+    # Empty for built-in providers, whose addresses are fixed in code.
+    base_url: Mapped[str] = mapped_column(String(300), default="")
+    light_model: Mapped[str] = mapped_column(String(100))
+    heavy_model: Mapped[str] = mapped_column(String(100))
+    encrypted_key: Mapped[str | None] = mapped_column(Text)
+    key_hint: Mapped[str] = mapped_column(String(4), default="")
+    is_builtin: Mapped[bool] = mapped_column(default=False)
 
 
 class LLMUsageLog(IdMixin, Base):

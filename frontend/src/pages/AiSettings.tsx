@@ -1,6 +1,7 @@
 import { PlusIcon, Trash2Icon } from 'lucide-react'
-import { useFieldArray, useForm, type FieldPath } from 'react-hook-form'
-import { BusyButton, Choice, Field, Notice, PageHeader, QueryState, StatusBadge } from '@/components/common'
+import { useFieldArray, useForm } from 'react-hook-form'
+import { AiProviders } from '@/components/AiProviders'
+import { BusyButton, Choice, Field, Notice, PageHeader, QueryState } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
@@ -10,11 +11,6 @@ import { useAuth } from '@/context/auth'
 import { useAction, usePlatforms, useSettings } from '@/hooks/queries'
 import { api } from '@/services/api'
 import type { AutomationConfig, Platform, SettingsInfo } from '@/types'
-
-const PROVIDERS = [
-  { value: 'gemini', label: 'Google Gemini' },
-  { value: 'grok', label: 'xAI Grok' },
-]
 
 type NumberKey = {
   [K in keyof AutomationConfig]: AutomationConfig[K] extends number ? K : never
@@ -56,13 +52,8 @@ function ConfigForm({ info }: { info: SettingsInfo }) {
   )
   const { errors, isDirty } = form.formState
   const fallback = form.watch('fallback_enabled')
-  const secondary = form.watch('secondary_provider')
+  const secondary = info.providers.find((p) => p.slug === form.watch('secondary_provider'))
 
-  const text = (name: FieldPath<AutomationConfig>, label: string) => (
-    <Field key={name} label={label}>
-      {(props) => <Input {...props} required {...form.register(name)} />}
-    </Field>
-  )
   const numbers = (settings: NumberSetting[]) => (
     <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
       {settings.map(({ name, label, min, max, hint }) => (
@@ -90,8 +81,8 @@ function ConfigForm({ info }: { info: SettingsInfo }) {
           id={props.id}
           className="w-full"
           value={form.watch(name)}
-          onChange={(value) => form.setValue(name, value as AutomationConfig[typeof name], { shouldDirty: true })}
-          options={PROVIDERS}
+          onChange={(value) => form.setValue(name, value, { shouldDirty: true })}
+          options={info.providers.map((p) => ({ value: p.slug, label: p.configured ? p.name : `${p.name} (no key)` }))}
         />
       )}
     </Field>
@@ -100,26 +91,10 @@ function ConfigForm({ info }: { info: SettingsInfo }) {
     <form onSubmit={form.handleSubmit((values) => save.mutate(values))} noValidate>
       <fieldset disabled={!isAdmin} className="space-y-9">
         <section className="space-y-4">
-          <h2>Providers</h2>
-          <ul className="divide-y rounded-xl border text-sm">
-            {info.providers.map((item) => (
-              <li key={item.name} className="flex flex-wrap items-center justify-between gap-3 p-4">
-                <span className="min-w-0 flex-1 basis-64">
-                  <span className="font-medium">{PROVIDERS.find((p) => p.value === item.name)?.label}</span>
-                  <span className="block text-muted-foreground">{item.free_tier_note}</span>
-                </span>
-                <StatusBadge status={item.configured ? 'approved' : 'pending'} label={item.configured ? 'Key set' : 'No key'} />
-              </li>
-            ))}
-          </ul>
-          <p className="text-xs text-muted-foreground">API keys are set in the backend environment and are never shown here.</p>
+          <h2>Which provider to use</h2>
           <div className="grid gap-5 sm:grid-cols-2">
             {provider('primary_provider', 'Primary provider')}
             {provider('secondary_provider', 'Fallback provider')}
-            {text('gemini_models.light', 'Gemini model, light tasks')}
-            {text('gemini_models.heavy', 'Gemini model, long writing')}
-            {text('grok_models.light', 'Grok model, light tasks')}
-            {text('grok_models.heavy', 'Grok model, long writing')}
           </div>
           <label className="flex items-center gap-3 text-sm">
             <Switch
@@ -128,8 +103,8 @@ function ConfigForm({ info }: { info: SettingsInfo }) {
             />
             Use the fallback provider when the primary fails or runs out of quota
           </label>
-          {fallback && secondary === 'grok' && (
-            <Notice>xAI lists no free API tier, so each fallback request to Grok is normally billed to your account.</Notice>
+          {fallback && secondary && secondary.slug !== 'gemini' && (
+            <Notice>Each fallback request to {secondary.name} may be billed to your account with that service.</Notice>
           )}
         </section>
         <section className="space-y-4">
@@ -271,7 +246,14 @@ export default function AiSettings() {
           <TabsTrigger value="platforms">Publishing platforms</TabsTrigger>
         </TabsList>
         <TabsContent value="ai" className="pt-4">
-          <QueryState query={settings}>{settings.data && <ConfigForm info={settings.data} />}</QueryState>
+          <QueryState query={settings}>
+            {settings.data && (
+              <div className="space-y-9">
+                <AiProviders info={settings.data} />
+                <ConfigForm info={settings.data} />
+              </div>
+            )}
+          </QueryState>
         </TabsContent>
         <TabsContent value="platforms" className="pt-4">
           <QueryState query={platforms}>
