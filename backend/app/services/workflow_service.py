@@ -79,7 +79,8 @@ def decide(db: Session, workflow_id: uuid.UUID, decision: dict, notes: str, user
 
 
 def retry(db: Session, workflow_id: uuid.UUID, source_urls: list[str]) -> BlogWorkflow:
-    """Continues from the last checkpoint. New source URLs restart at research."""
+    """Continues from the last checkpoint. A workflow stopped at validation searches again first,
+    because checking the same pages twice would only fail twice."""
     workflow = get(db, workflow_id, lock=True)
     if workflow.status != WorkflowStatus.failed:
         raise Conflict("Only failed workflows can be retried.")
@@ -92,7 +93,7 @@ def retry(db: Session, workflow_id: uuid.UUID, source_urls: list[str]) -> BlogWo
     workflow.error = ""
     workflow.finished_at = None
     db.commit()
-    _enqueue(db, workflow, restart_research=bool(source_urls))
+    _enqueue(db, workflow, restart_research=True)
     return workflow
 
 

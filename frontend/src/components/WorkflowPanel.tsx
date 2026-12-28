@@ -187,7 +187,10 @@ function Retry({ workflow }: { workflow: WorkflowDetail }) {
         {workflow.error}
       </Notice>
       {needsSources && (
-        <Field label="Add source URLs" hint="Separate with commas.">
+        <Field
+          label="Add source URLs (optional)"
+          hint="Two or three trusted pages on this topic work best. Separate with commas, or leave empty to search again."
+        >
           {(props) => <Input {...props} value={urls} onChange={(event) => setUrls(event.target.value)} />}
         </Field>
       )}

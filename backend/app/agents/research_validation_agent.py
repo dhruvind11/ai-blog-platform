@@ -30,7 +30,10 @@ def run(*, query: str, sources: list[dict], today: str, use_cache: bool = True) 
     result = get_llm().generate(
         agent="research_validation",
         system=prompts.RESEARCH_VALIDATION,
-        prompt=f"Topic: {query}\nToday: {today}\nExtract up to 20 useful facts.\n{blocks}",
+        prompt=(
+            f"Topic: {query}\nToday: {today}\nExtract up to 20 useful facts. "
+            f"Take facts from every source that has relevant ones, not only the best one.\n{blocks}"
+        ),
         schema=ValidatedResearch,
         use_cache=use_cache,
     )

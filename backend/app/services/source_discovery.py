@@ -22,6 +22,11 @@ log = logging.getLogger(__name__)
 _gdelt_lock = threading.Lock()
 _gdelt_last = 0.0
 GDELT_SPACING = 5.5
+# Pages that cannot be read without a login or JavaScript.
+UNREADABLE = (
+    "youtube.com", "youtu.be", "twitter.com", "x.com", "news.google.com", "instagram.com", "tiktok.com",
+    "facebook.com", "linkedin.com",
+)
 
 
 def _get_json(url: str) -> dict:
@@ -119,7 +124,7 @@ def _tavily(query: str, limit: int) -> list[dict]:
         return []
     response = httpx.post(
         "https://api.tavily.com/search",
-        json={"query": query, "max_results": limit},
+        json={"query": query, "max_results": limit, "exclude_domains": list(UNREADABLE)},
         headers={"Authorization": f"Bearer {key.get_secret_value()}"},
         timeout=20,
     )
@@ -143,7 +148,8 @@ def _relevant(item: dict, terms: list[str]) -> bool:
 
 
 def _collect(query: str, plan: list[tuple], cache_seconds: int) -> list[dict]:
-    key = f"discover:{[f.__name__ for f, _ in plan]}:{query.lower().strip()}"
+    # The limits are part of the key, or a broader search would get the narrow one's results.
+    key = f"discover:{[(f.__name__, n) for f, n in plan]}:{query.lower().strip()}"
     if (cached := cache_service.get(key)) is not None:
         return cached
     terms = query_terms(query)
@@ -151,7 +157,8 @@ def _collect(query: str, plan: list[tuple], cache_seconds: int) -> list[dict]:
     for provider, limit in plan:
         try:
             for item in provider(query, limit):
-                if _relevant(item, terms):
+                # Tavily ranks by meaning, so a good result may not repeat the words.
+                if provider is _tavily or _relevant(item, terms):
                     found.setdefault(item["url"], item)
         except (FetchError, httpx.HTTPError, ValueError, KeyError) as exc:
             log.warning("Source provider %s failed: %s", provider.__name__, exc)
@@ -167,7 +174,17 @@ def signals(niche: str, limit: int = 30) -> list[dict]:
     return _collect(niche, plan, 3600)[:limit]
 
 
-def candidates(query: str, broad: bool = False) -> list[dict]:
-    """URLs worth reading for a research query, best providers first."""
+def candidates(query: str, broad: bool = False, keyword: str = "") -> list[dict]:
+    """URLs worth reading for a research query, best providers first.
+
+    Many sites block automated reading, so this returns more than are needed. A
+    broad search asks for more again, and also searches for the topic's keyword.
+    """
     size = 10 if broad else 6
-    return _collect(query, [(_tavily, size), (_wikipedia, 3), (_gdelt, size), (_hacker_news, size)], 3600)
+    plan = [(_tavily, 20 if broad else 12), (_wikipedia, 3), (_gdelt, size), (_hacker_news, size)]
+    found = _collect(query, plan, 3600)
+    if broad and keyword and query_terms(keyword) != query_terms(query):
+        known = {item["url"] for item in found}
+        extra = _collect(keyword, [(_tavily, 20), (_wikipedia, 3)], 3600)
+        found = found + [item for item in extra if item["url"] not in known]
+    return found

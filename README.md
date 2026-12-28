@@ -119,8 +119,8 @@ in `backend/.env`. If you change `JWT_SECRET`, enter them again. Cost estimates 
 Without extra keys, sources come from GDELT and Hacker News, which is thin for many niches and can be slow. Research that
 finds too little evidence stops and says so instead of inventing facts. For better results:
 
-1. Paste trusted source URLs when you start a blog, or
-2. set `TAVILY_API_KEY` for web search, or
+1. Set `TAVILY_API_KEY` for web search. This makes the biggest difference, so set it on servers too.
+2. Paste trusted source URLs when you start a blog, or
 3. set `HTTP_CONTACT` to enable Wikipedia.
 
 ## Limits to know about

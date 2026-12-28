@@ -14,9 +14,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.agents import research_validation_agent
+from app.core.config import get_settings
 from app.core.errors import NotFound
 from app.core.text import content_hash, query_terms, relevant_passages
-from app.models import BlogResearch, SourceReference
+from app.models import BlogResearch, BlogTopic, SourceReference
 from app.models.enums import ResearchStatus
 from app.schemas.settings import AutomationConfig
 from app.services import settings_service, source_discovery
@@ -26,7 +27,6 @@ log = logging.getLogger(__name__)
 
 EXTRACT_CHARS = 3000
 _USER_CONTENT = ("reddit.com", "quora.com", "medium.com", "blogspot.com", "tumblr.com", "substack.com", "facebook.com")
-_SKIP = ("youtube.com", "youtu.be", "twitter.com", "x.com", "news.google.com", "instagram.com", "tiktok.com")
 
 
 def query_key(query: str) -> str:
@@ -78,11 +78,13 @@ def collect_sources(
     have = {s.url for s in research.sources}
     limit = cfg.max_sources + (2 if broad else 0)
     tried = 0
-    for item in seeds + source_discovery.candidates(research.query, broad):
-        if len(have) >= limit or tried >= limit * 3:
+    topic = db.get(BlogTopic, research.topic_id) if broad and research.topic_id else None
+    keyword = topic.primary_keyword if topic else ""
+    for item in seeds + source_discovery.candidates(research.query, broad, keyword):
+        if len(have) >= limit or tried >= limit * 4:
             break
         host = (urlsplit(item["url"]).hostname or "").removeprefix("www.")
-        if item["url"] in have or _matches(host, _SKIP):
+        if item["url"] in have or _matches(host, source_discovery.UNREADABLE):
             continue
         tried += 1
         source = _read(item, research.query)
@@ -165,7 +167,9 @@ def validate(db: Session, research: BlogResearch, use_cache: bool = True) -> boo
     sources = list(research.sources)
     if not sources:
         research.status = ResearchStatus.insufficient
-        research.error = "No readable sources were found. Add source URLs and refresh."
+        research.error = "No readable sources were found."
+        if not get_settings().tavily_api_key:
+            research.error += " Web search is off because TAVILY_API_KEY is not set on the server."
         return False
 
     result = research_validation_agent.run(

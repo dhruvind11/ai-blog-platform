@@ -86,7 +86,7 @@ def web(monkeypatch):
     """Replaces the internet with two pages. Tests may edit the returned dict."""
     pages = dict(PAGES)
     items = [{"title": "Drip irrigation", "url": u, "publisher": "x", "date": "2026-01-01"} for u in pages]
-    monkeypatch.setattr(source_discovery, "candidates", lambda query, broad=False: list(items))
+    monkeypatch.setattr(source_discovery, "candidates", lambda query, broad=False, keyword="": list(items))
     monkeypatch.setattr(source_discovery, "signals", lambda niche: list(items))
     monkeypatch.setattr(research_service, "robots_allows", lambda url: True)
     monkeypatch.setattr(

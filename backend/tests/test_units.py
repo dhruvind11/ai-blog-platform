@@ -484,6 +484,25 @@ def test_only_administrators_manage_providers(client, admin):
     assert provider(client.get(f"{API}/settings", headers=editor), "my-service")["key_hint"] == ""
 
 
+def test_broad_search_is_not_answered_from_the_narrow_cache(monkeypatch):
+    from app.services import source_discovery as discovery
+
+    calls = []
+
+    def tavily(query, limit):
+        calls.append((query, limit))
+        return [{"title": "Unrelated words", "url": f"https://{query[:4]}.example/{n}", "publisher": "", "date": ""} for n in range(limit)]
+
+    monkeypatch.setattr(discovery, "_tavily", tavily)
+    for name in ("_wikipedia", "_gdelt", "_hacker_news"):
+        monkeypatch.setattr(discovery, name, lambda query, limit: [])
+        getattr(discovery, name).__name__ = name
+    narrow = discovery.candidates("Watering small gardens")
+    broad = discovery.candidates("Watering small gardens", broad=True, keyword="drip irrigation")
+    assert len(broad) > len(narrow) and {i["url"] for i in narrow} < {i["url"] for i in broad}
+    assert [q for q, _ in calls] == ["Watering small gardens", "Watering small gardens", "drip irrigation"]
+
+
 def test_discovered_pages_must_match_the_query(monkeypatch):
     html = (
         "<html><head><title>Soil</title></head><body><article>"

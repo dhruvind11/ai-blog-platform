@@ -173,6 +173,16 @@ def test_insufficient_research_stops_then_continues_with_new_sources(admin, gemi
     wait_for(admin, workflow_id, "awaiting_approval")
 
 
+def test_retry_without_urls_searches_again(admin, gemini, web, start):
+    pages = dict(web)
+    web.clear()
+    workflow_id = start()
+    wait_for(admin, workflow_id, "failed")
+    web.update(pages)
+    admin.post(f"{API}/workflows/{workflow_id}/retry", json={}).raise_for_status()
+    wait_for(admin, workflow_id, "awaiting_approval")
+
+
 def test_standalone_research_that_finds_nothing_ends_and_can_be_refreshed(admin, gemini, web):
     from app.database.session import session_scope
     from app.services import research_service
