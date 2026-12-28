@@ -111,6 +111,9 @@ In **AI Settings** an administrator can, without a restart:
 - add any other service with an OpenAI-compatible Chat Completions API, such as OpenRouter, DeepSeek, Groq, Mistral or a
   local Ollama server. From Docker, reach a server on the host at `http://host.docker.internal:PORT`.
 
+When a model is busy or out of quota, the provider's other model steps in, then the fallback provider if it is on. The
+workflow log and the article show which model wrote the draft.
+
 Keys saved in the app are encrypted with a key derived from `JWT_SECRET`, are never sent to the browser, and win over keys
 in `backend/.env`. If you change `JWT_SECRET`, enter them again. Cost estimates exist only for models with a known list price.
 

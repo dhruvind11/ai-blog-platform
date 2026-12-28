@@ -159,6 +159,18 @@ def test_failed_workflow_resumes_without_repeating_work(admin, gemini, web, star
     assert gemini.count(prompts.BLOG_WRITER) == 1 and gemini.count(prompts.RESEARCH_VALIDATION) == 1
 
 
+def test_article_records_which_model_wrote_it(admin, gemini, start):
+    from app.services.llm.base import TransientError
+
+    real = gemini.generate
+    busy = "gemini-3.8-flash"
+    gemini.generate = lambda r: (_ for _ in ()).throw(TransientError("503 high demand")) if r.model == busy else real(r)
+    done = wait_for(admin, start(), "awaiting_approval")
+    article = admin.get(f"{API}/blogs/{done['article_id']}").json()
+    assert article["written_by"] == "gemini-3.5-flash-lite"
+    assert any(f"because {busy} was unavailable" in log["message"] for log in done["logs"])
+
+
 def test_insufficient_research_stops_then_continues_with_new_sources(admin, gemini, web, start):
     pages = dict(web)
     web.clear()

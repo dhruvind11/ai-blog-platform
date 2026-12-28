@@ -20,6 +20,7 @@ from app.core.text import (
 from app.models import BlogArticle, BlogResearch, BlogTopic, PlatformContent
 from app.models.enums import ArticleStatus, PublicationStatus
 from app.services import seo_service, settings_service
+from app.services.llm.provider_manager import last_model
 
 
 def get(db: Session, article_id: uuid.UUID) -> BlogArticle:
@@ -78,6 +79,8 @@ def write(
     article.target_words = brief.target_words
     article.primary_keyword = brief.primary_keyword
     article.secondary_keywords = brief.secondary_keywords
+    used = last_model.get()
+    article.written_by = used.model if used else ""
     article.seo, article.fact_check = {}, {}
     article.status = ArticleStatus.draft
     set_content(article, content)

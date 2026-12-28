@@ -101,6 +101,7 @@ export interface Article extends ArticleSummary {
   seo_title: string
   meta_description: string
   slug: string
+  written_by: string
   seo: {
     review?: { score: number; checks: SeoCheck[]; disclaimer: string }
     internal_links?: { title: string; url: string; anchor_text: string; reason: string }[]

@@ -180,6 +180,8 @@ class BlogArticle(IdMixin, TimestampMixin, Base):
     seo_title: Mapped[str] = mapped_column(String(200), default="")
     meta_description: Mapped[str] = mapped_column(String(400), default="")
     slug: Mapped[str] = mapped_column(String(200), default="", index=True)
+    # AI model that wrote the first draft. Empty for articles from before this was recorded.
+    written_by: Mapped[str] = mapped_column(String(100), default="", server_default="")
     seo: Mapped[Json] = _jsonb(dict)
     fact_check: Mapped[Json] = _jsonb(dict)
     status: Mapped[str] = mapped_column(String(20), default=ArticleStatus.draft, index=True)

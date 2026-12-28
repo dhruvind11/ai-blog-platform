@@ -31,6 +31,7 @@ from app.services import (
     research_service,
     settings_service,
 )
+from app.services.llm.provider_manager import last_model
 
 
 class WorkflowCancelled(Exception):
@@ -195,7 +196,11 @@ def blog_writing(state: BlogState) -> dict:
         existing = article_service.get(db, workflow.article_id) if workflow.article_id else None
         article = article_service.write(db, topic, record, workflow.config, existing)
         workflow.article_id = article.id
-        return {"article_content": _article_ref(article), "_message": f"Drafted {article.word_count} words"}
+        message = f"Drafted {article.word_count} words with {article.written_by}"
+        used = last_model.get()
+        if used and used.model != used.preferred:
+            message += f", because {used.preferred} was unavailable"
+        return {"article_content": _article_ref(article), "_message": message}
 
 
 @tracked

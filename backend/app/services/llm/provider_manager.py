@@ -11,6 +11,7 @@ import threading
 import time
 import uuid
 from contextvars import ContextVar
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TypeVar
 
@@ -30,6 +31,7 @@ from app.services.llm.base import (
     QuotaExhausted,
     RateLimited,
     Tier,
+    TransientError,
     compact_schema,
 )
 from app.services.llm.gemini import GeminiProvider
@@ -43,6 +45,16 @@ T = TypeVar("T", bound=BaseModel)
 # Set by the workflow runner so usage is attributed without threading an id
 # through every agent. Unset means an interactive request: keep waits short.
 current_workflow: ContextVar[uuid.UUID | None] = ContextVar("current_workflow", default=None)
+
+
+@dataclass(frozen=True)
+class ModelUse:
+    model: str
+    preferred: str  # differs from `model` when another one had to step in
+
+
+# The model behind the latest successful generate() call in this context.
+last_model: ContextVar[ModelUse | None] = ContextVar("last_model", default=None)
 
 QUOTA_COOLDOWN_SECONDS = 3600
 MAX_WAIT_BACKGROUND = 65.0
@@ -99,9 +111,14 @@ class ProviderManager:
             return schema.model_validate(hit)
 
         failures: list[str] = []
-        for provider, model in candidates:
+        unavailable = False  # whether the previous model was busy or out of quota
+        for provider, model, stand_in in candidates:
+            # Another model does not help with a wrong key or an unusable answer.
+            if stand_in and not unavailable:
+                continue
             if cache_service.get(_cooldown_key(provider.name, model)):
-                failures.append(f"{provider.name}: quota exhausted recently, cooling down")
+                failures.append(f"{provider.name} ({model}): quota exhausted recently, cooling down")
+                unavailable = True
                 continue
             request = ProviderRequest(
                 model, system, prompt, json_schema, max_tokens, float(cfg.timeout_seconds)
@@ -109,8 +126,10 @@ class ProviderManager:
             try:
                 result = self._attempt(provider, request, schema, agent, cfg)
             except ProviderError as exc:
-                failures.append(f"{provider.name}: {exc}")
+                failures.append(f"{provider.name} ({model}): {exc}")
+                unavailable = isinstance(exc, (TransientError, RateLimited, QuotaExhausted))
                 continue
+            last_model.set(ModelUse(model, candidates[0][1]))
             cache_service.put(
                 cache_key, result.model_dump(mode="json"), cfg.response_cache_hours * 3600
             )
@@ -119,16 +138,19 @@ class ProviderManager:
 
     def _candidates(
         self, cfg: AutomationConfig, connections: dict[str, Connection], tier: Tier
-    ) -> list[tuple[LLMProvider, str]]:
+    ) -> list[tuple[LLMProvider, str, bool]]:
+        """Provider, model, and whether the model only stands in for the provider's other one."""
         order = [cfg.primary_provider]
         if cfg.fallback_enabled and cfg.secondary_provider != cfg.primary_provider:
             order.append(cfg.secondary_provider)
         chosen = [connections[slug] for slug in order if slug in connections]
-        found = [
-            (provider, c.heavy_model if tier == "heavy" else c.light_model)
-            for c in chosen
-            if (provider := self._provider(c))
-        ]
+        found = []
+        for c in chosen:
+            if provider := self._provider(c):
+                models = [c.light_model, c.heavy_model]
+                if tier == "heavy":
+                    models.reverse()
+                found += [(provider, model, i > 0) for i, model in enumerate(dict.fromkeys(models))]
         if not found:
             names = " or ".join(c.name for c in chosen) or "the selected provider"
             raise LLMUnavailable(f"No API key is set for {names}. An administrator can add one in AI Settings.")

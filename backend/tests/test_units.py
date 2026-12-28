@@ -60,15 +60,37 @@ def test_rate_limit_is_retried_and_logged(gemini):
 def test_quota_exhaustion_falls_back_only_when_enabled(gemini):
     grok = FakeProvider("grok")
     manager = ProviderManager({"gemini": gemini, "grok": grok})
-    gemini.failures = [QuotaExhausted("daily quota")]
+    gemini.failures = [QuotaExhausted("daily quota"), QuotaExhausted("daily quota")]
     with pytest.raises(LLMUnavailable):
         ask(manager)
     assert not grok.calls, "a paid fallback must be opted into"
 
     configure(fallback_enabled=True)
     assert ask(manager).text
-    assert len(gemini.calls) == 1 and len(grok.calls) == 1, "the exhausted model stays in cooldown"
+    assert len(gemini.calls) == 2 and len(grok.calls) == 1, "exhausted models stay in cooldown"
     assert grok.calls[0].model == "grok-4.3"
+
+
+def test_other_model_steps_in_when_one_is_busy(gemini):
+    from app.services.llm.base import ProviderConfigError, TransientError
+    from app.services.llm.provider_manager import last_model
+
+    light, heavy = "gemini-3.5-flash-lite", "gemini-3.8-flash"
+    manager = ProviderManager({"gemini": gemini})
+    gemini.failures = [TransientError("503 high demand")] * 3  # the first try and both retries
+    ask(manager, tier="heavy", use_cache=False)
+    assert [c.model for c in gemini.calls] == [heavy] * 3 + [light]
+    assert (last_model.get().model, last_model.get().preferred) == (light, heavy)
+
+    gemini.calls.clear()
+    ask(manager, tier="heavy", use_cache=False)
+    assert [c.model for c in gemini.calls] == [heavy], "the preferred model is tried first again"
+
+    gemini.calls.clear()
+    gemini.failures = [ProviderConfigError("bad key")]
+    with pytest.raises(LLMUnavailable, match="bad key"):
+        ask(manager, use_cache=False)
+    assert len(gemini.calls) == 1, "another model cannot fix a bad key"
 
 
 def test_identical_requests_are_served_from_cache(gemini):

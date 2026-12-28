@@ -178,6 +178,7 @@ function Editor({ article, locked, canApprove, onDirty }: EditorProps) {
         )}
         <span className="text-sm text-muted-foreground">
           {article.word_count.toLocaleString()} words, {dirty ? 'unsaved changes' : `saved ${timeAgo(article.updated_at)}`}
+          {article.written_by && `, first draft by ${article.written_by}`}
         </span>
         {article.website_url && (
           <a href={article.website_url} target="_blank" rel="noreferrer" className="text-sm underline">

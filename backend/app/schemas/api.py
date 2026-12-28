@@ -229,6 +229,7 @@ class ArticleOut(ArticleSummary):
     seo_title: str
     meta_description: str
     slug: str
+    written_by: str
     seo: dict
     fact_check: dict
     fact_check_stale: bool

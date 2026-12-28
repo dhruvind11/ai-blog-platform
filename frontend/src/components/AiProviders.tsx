@@ -114,7 +114,7 @@ function ProviderForm({ provider, onDone }: { provider?: Provider; onDone: () =>
         <Field label="Model, light tasks" error={errors.light_model?.message} hint="Research, SEO and checks. A cheap model is enough.">
           {(props) => <Input {...props} maxLength={100} spellCheck={false} {...form.register('light_model', required('Enter a model name.'))} />}
         </Field>
-        <Field label="Model, long writing" error={errors.heavy_model?.message} hint="Writes the articles. Can be the same model.">
+        <Field label="Model, long writing" error={errors.heavy_model?.message} hint="Writes the articles. If one model is busy, the other steps in.">
           {(props) => <Input {...props} maxLength={100} spellCheck={false} {...form.register('heavy_model', required('Enter a model name.'))} />}
         </Field>
       </div>
