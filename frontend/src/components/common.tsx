@@ -78,7 +78,7 @@ const DOTS: Record<string, string> = {
 }
 const STATUS_TONE: Record<string, keyof typeof TONES> = {
   approved: 'good', validated: 'good', published: 'good', link_detected: 'good', completed: 'good', passed: 'good',
-  supported: 'good', detected: 'good', success: 'good', high: 'good', ready_to_publish: 'info', generated: 'info',
+  supported: 'good', answered: 'good', partly_answered: 'warn', missing: 'bad', detected: 'good', success: 'good', high: 'good', ready_to_publish: 'info', generated: 'info',
   running: 'info', queued: 'info', selected: 'info', common_knowledge: 'idle', awaiting_approval: 'warn',
   awaiting_final_review: 'warn', pending_approval: 'warn', needs_review: 'warn', insufficient: 'warn',
   link_not_found: 'warn', inaccessible: 'warn', rate_limited: 'warn', outdated: 'warn', waiting: 'warn', low: 'warn',

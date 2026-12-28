@@ -15,6 +15,7 @@ STEPS = [
     "seo_optimization",
     "fact_checking",
     "quality_check",
+    "reader_questions",
     "human_approval",
     "platform_selection",
     "platform_adaptation",
@@ -38,8 +39,9 @@ def build() -> StateGraph:
     graph.add_conditional_edges("seo_optimization", edges.after_seo, ["seo_optimization", "fact_checking"])
     graph.add_conditional_edges("fact_checking", edges.after_fact_check, ["fact_correction", "quality_check"])
     graph.add_edge("fact_correction", "fact_checking")
-    graph.add_conditional_edges("quality_check", edges.after_quality_check, ["quality_fix", "human_approval"])
+    graph.add_conditional_edges("quality_check", edges.after_quality_check, ["quality_fix", "reader_questions"])
     graph.add_edge("quality_fix", "quality_check")
+    graph.add_edge("reader_questions", "human_approval")
     graph.add_conditional_edges(
         "human_approval", edges.after_approval, ["platform_selection", "selective_regeneration", END]
     )

@@ -274,6 +274,21 @@ def quality_fix(state: BlogState) -> dict:
 
 
 @tracked
+def reader_questions(state: BlogState) -> dict:
+    """Information for the reviewer, so an unavailable AI does not stop the workflow."""
+    try:
+        with session_scope() as db:
+            article = _article(db, state)
+            report = (article.quality or {}).get("questions")
+            if not report or article_service.are_questions_stale(article):
+                report = article_service.check_questions(db, article)
+    except LLMUnavailable as exc:
+        return {"_message": f"Skipped: {exc.message}"}
+    answered = sum(row["verdict"] == "answered" for row in report["items"])
+    return {"_message": f"{answered} of {len(report['items'])} reader questions answered"}
+
+
+@tracked
 def human_approval(state: BlogState) -> dict:
     decision = interrupt({"stage": "human_approval", "article_id": state["article_content"]["article_id"]})
     with session_scope() as db:

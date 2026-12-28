@@ -5,7 +5,7 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.agents import blog_writer_agent, fact_checker_agent, seo_agent
+from app.agents import blog_writer_agent, fact_checker_agent, question_coverage_agent, seo_agent
 from app.agents.blog_writer_agent import Brief, ResearchContext, research_context
 from app.core.errors import NotFound, Unprocessable
 from app.core.text import (
@@ -140,7 +140,9 @@ def optimise_seo(
 def refresh_checks(db: Session, article: BlogArticle) -> dict:
     """Runs the free checks again. Returns the SEO review; the rest is in `article.quality`."""
     review = seo_service.audit(article)
-    article.quality = quality_service.review(db, article)
+    # The reader questions come from the AI, so they are kept until someone checks again.
+    kept = {key: value for key, value in (article.quality or {}).items() if key == "questions"}
+    article.quality = quality_service.review(db, article) | kept
     article.seo = {**article.seo, "review": review}
     return review
 
@@ -242,6 +244,40 @@ def regenerate(db: Session, article: BlogArticle, target: str, instructions: str
         set_content(article, replace_section(article.content_markdown, target, body))
     refresh_checks(db, article)
     db.flush()
+
+
+def faithfulness(article: BlogArticle) -> dict | None:
+    """Share of checkable claims that the research supports. General knowledge does not count."""
+    counts = (article.fact_check or {}).get("counts", {})
+    total = sum(n for verdict, n in counts.items() if verdict != "common_knowledge")
+    if not total:
+        return None
+    supported = counts.get("supported", 0)
+    # Rounded down, so 100 always means every claim.
+    return {"score": 100 * supported // total, "supported": supported, "total": total}
+
+
+def check_questions(db: Session, article: BlogArticle, use_cache: bool = True) -> dict:
+    """Asks the AI which reader questions the article answers. Costs one request."""
+    topic = db.get(BlogTopic, article.topic_id) if article.topic_id else None
+    questions = topic.questions[:8] if topic else []
+    rows = question_coverage_agent.run(
+        # A topic typed in by hand has no questions, but its title is what readers came for.
+        questions=questions or [topic.title if topic else article.title],
+        title=article.title,
+        content=article.content_markdown,
+        facts=facts_for(article).facts,
+        use_cache=use_cache,
+    )
+    report = {"items": rows, "from_title": not questions, "content_hash": article_hash(article)}
+    article.quality = {**(article.quality or {}), "questions": report}
+    db.flush()
+    return report
+
+
+def are_questions_stale(article: BlogArticle) -> bool:
+    report = (article.quality or {}).get("questions")
+    return bool(report) and report["content_hash"] != article_hash(article)
 
 
 def is_fact_check_stale(article: BlogArticle) -> bool:

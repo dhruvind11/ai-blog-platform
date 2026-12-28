@@ -78,6 +78,14 @@ export interface Claim {
   note: string
 }
 
+export interface ReaderQuestion {
+  question: string
+  verdict: 'answered' | 'partly_answered' | 'missing' | 'needs_review'
+  quote: string
+  facts: string[]
+  note: string
+}
+
 export interface QualityCheck {
   id: string
   label: string
@@ -131,7 +139,10 @@ export interface Article extends ArticleSummary {
     problems?: number
     checks?: QualityCheck[]
     last_fix?: { changed: number; kept: boolean; message: string }
+    questions?: { items: ReaderQuestion[]; from_title: boolean }
   }
+  questions_stale: boolean
+  faithfulness: { score: number; supported: number; total: number } | null
   sections: { key: string; heading: string }[]
   workflow_id: string | null
   website_url: string | null

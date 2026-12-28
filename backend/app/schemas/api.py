@@ -234,6 +234,8 @@ class ArticleOut(ArticleSummary):
     fact_check: dict
     fact_check_stale: bool
     quality: dict
+    questions_stale: bool
+    faithfulness: dict | None
     sections: list[SectionOut]
     workflow_id: uuid.UUID | None
     website_url: str | None

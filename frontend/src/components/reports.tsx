@@ -62,13 +62,67 @@ export function SeoReport({ article }: { article: Article }) {
   )
 }
 
+function Questions({ questions, stale }: { questions: Article['quality']['questions']; stale: boolean }) {
+  const answered = questions?.items.filter((item) => item.verdict === 'answered').length
+  return (
+    <section className="space-y-2">
+      <h3>Reader questions</h3>
+      {!questions ? (
+        <p className="text-muted-foreground">Not checked yet. This shows which questions the article answers and what is missing.</p>
+      ) : (
+        <>
+          <p className="text-muted-foreground">
+            {answered} of {questions.items.length} answered.
+            {questions.from_title && ' This topic has no saved questions, so its title was used.'}
+          </p>
+          {stale && <Notice>The article changed after this check. Check the questions again to cover the new text.</Notice>}
+          <ul className="divide-y rounded-xl border">
+            {questions.items.map((item) => (
+              <li key={item.question} className="space-y-1.5 p-3">
+                <p className="flex flex-wrap items-start justify-between gap-2">
+                  <span className="min-w-0 flex-1">{item.question}</span>
+                  <StatusBadge status={item.verdict} />
+                </p>
+                {item.quote && <p className="text-xs text-muted-foreground">“{item.quote}”</p>}
+                {item.verdict !== 'answered' && (
+                  <p className="text-xs text-muted-foreground">
+                    {item.note}{' '}
+                    {item.facts.length
+                      ? `The research has facts for this (${item.facts.join(', ')}), so regenerating a section can add it.`
+                      : 'The AI found no facts for this in the research, so it needs another source.'}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  )
+}
+
 export function QualityReport({ article }: { article: Article }) {
-  const { checks, last_fix } = article.quality
-  if (!checks) return <p className="text-sm text-muted-foreground">No quality check yet. Run it to compare the article with its sources.</p>
+  const { checks, last_fix, questions } = article.quality
   return (
     <div className="space-y-5 text-sm">
+      <section className="space-y-1">
+        <h3>Faithfulness</h3>
+        {article.faithfulness ? (
+          <p className="flex flex-wrap items-baseline gap-x-3">
+            <span className="text-3xl font-semibold">{article.faithfulness.score}%</span>
+            <span className="text-muted-foreground">
+              {article.faithfulness.supported} of {article.faithfulness.total} checked claims are supported by the research. General knowledge is not counted.
+              {article.fact_check_stale && ' The article changed after the last fact check.'}
+            </span>
+          </p>
+        ) : (
+          <p className="text-muted-foreground">No score yet. It comes from the claims in the fact check.</p>
+        )}
+      </section>
+      <Questions questions={questions} stale={article.questions_stale} />
+      {!checks && <p className="text-muted-foreground">No quality check yet. Run it to compare the article with its sources.</p>}
       {last_fix && <Notice tone={last_fix.kept ? 'info' : 'warn'}>{last_fix.message}</Notice>}
-      {checks.map((check) => (
+      {checks?.map((check) => (
         <section key={check.id} className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <h3>{check.label}</h3>
@@ -92,9 +146,9 @@ export function QualityReport({ article }: { article: Article }) {
           )}
         </section>
       ))}
-      <p className="text-muted-foreground">
+      {checks && <p className="text-muted-foreground">
         Only the passages saved with the research are compared, so a flagged figure can still be right. Confirm it at the source.
-      </p>
+      </p>}
     </div>
   )
 }

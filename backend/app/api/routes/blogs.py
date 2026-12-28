@@ -37,6 +37,8 @@ def _out(db: Session, article: BlogArticle) -> ArticleOut:
     workflow = _latest_workflow(db, article.id)
     article.sections = split_sections(article.content_markdown)
     article.fact_check_stale = article_service.is_fact_check_stale(article)
+    article.questions_stale = article_service.are_questions_stale(article)
+    article.faithfulness = article_service.faithfulness(article)
     article.workflow_id = workflow.id if workflow else None
     article.website_url = article_service.website_url(db, article.id)
     return ArticleOut.model_validate(article)
@@ -131,6 +133,14 @@ def run_quality_check(article_id: uuid.UUID, _: Editor, db: Db) -> ArticleOut:
     """Rule-based, so it uses no AI."""
     article = _editable(db, article_id)
     article_service.refresh_checks(db, article)
+    db.commit()
+    return _out(db, article)
+
+
+@router.post("/{article_id}/quality/questions")
+def check_reader_questions(article_id: uuid.UUID, _: Editor, db: Db) -> ArticleOut:
+    article = _editable(db, article_id)
+    article_service.check_questions(db, article, use_cache=False)
     db.commit()
     return _out(db, article)
 

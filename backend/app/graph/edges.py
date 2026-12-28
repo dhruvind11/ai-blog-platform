@@ -43,7 +43,7 @@ def after_quality_check(state: BlogState) -> str:
             limit = settings_service.get_config(db).max_quality_fixes
         if state["execution_metadata"].get("quality_fixes", 0) < limit:
             return "quality_fix"
-    return "human_approval"
+    return "reader_questions"
 
 
 def after_approval(state: BlogState) -> str:

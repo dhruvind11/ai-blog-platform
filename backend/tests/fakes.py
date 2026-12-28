@@ -147,6 +147,12 @@ def _images(_):
     return {"featured": idea, "in_article": [idea, idea]}
 
 
+def _questions(prompt: str):
+    count = len(re.findall(r"^\d+\. ", prompt.split("Facts:\n")[0], flags=re.M))
+    row = {"verdict": "answered", "quote": "water use fell by 40 percent", "fact_ids": ["F1", "F99"], "note": ""}
+    return {"answers": [row | {"question": n} for n in range(1, count + 1)]}
+
+
 SCRIPT: dict[str, Callable[[str], dict]] = {
     prompts.TOPIC_RESEARCH: _topics,
     prompts.RESEARCH_VALIDATION: _research,
@@ -155,6 +161,7 @@ SCRIPT: dict[str, Callable[[str], dict]] = {
     prompts.SEO: _seo,
     prompts.FACT_CHECKER: _facts_check,
     prompts.FACT_CORRECTION: lambda _: {"corrections": [{"sentence": 1, "replacement": ""}]},
+    prompts.QUESTION_COVERAGE: _questions,
     prompts.QUALITY_FIXER: lambda _: {"edits": []},
     prompts.PLATFORM_ADAPTATION: _platform,
     prompts.BACKLINK_STRATEGY: _backlinks,

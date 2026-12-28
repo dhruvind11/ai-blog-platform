@@ -156,10 +156,11 @@ function Editor({ article, locked, canApprove, onDirty }: EditorProps) {
   const seo = useAction(() => api.post<Article>(`${url}/seo`), { ...options, success: 'SEO details updated' })
   const factCheck = useAction(() => api.post<Article>(`${url}/fact-check`), { ...options, success: 'Fact check finished' })
   const quality = useAction(() => api.post<Article>(`${url}/quality`), { ...options, success: 'Quality check finished' })
+  const questions = useAction(() => api.post<Article>(`${url}/quality/questions`), { ...options, success: 'Reader questions checked' })
   const fix = useAction(() => api.post<Article>(`${url}/quality/fix`), options)
   const approve = useAction(() => api.post<Article>(`${url}/approve`), { ...options, success: 'Article approved' })
 
-  const working = regenerate.isPending || seo.isPending || factCheck.isPending || quality.isPending || fix.isPending
+  const working = regenerate.isPending || seo.isPending || factCheck.isPending || quality.isPending || fix.isPending || questions.isPending
   const set = (key: keyof Draft) => (value: string) => setDraft((current) => ({ ...current, [key]: value }))
   const text = (key: keyof Draft) => ({
     value: draft[key],
@@ -271,11 +272,14 @@ function Editor({ article, locked, canApprove, onDirty }: EditorProps) {
                 <BusyButton variant="outline" busy={quality.isPending} disabled={dirty || working} onClick={() => quality.mutate()}>
                   Check again
                 </BusyButton>
+                <BusyButton variant="outline" busy={questions.isPending} disabled={dirty || working} onClick={() => questions.mutate()}>
+                  Check reader questions
+                </BusyButton>
               </div>
               <p className="text-xs text-muted-foreground">
                 {dirty
                   ? 'Save your changes first.'
-                  : 'Fix with AI edits only the flagged passages, including fact check and SEO problems. It undoes edits that do not help. Checking again uses no AI.'}
+                  : 'Fix with AI edits only the flagged passages, including fact check and SEO problems. It undoes edits that do not help. Checking again uses no AI. Checking reader questions uses one request.'}
               </p>
             </div>
           )}

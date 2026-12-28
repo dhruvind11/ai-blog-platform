@@ -64,6 +64,16 @@ For each numbered sentence return a replacement that is fully supported by the f
 to delete it. Keep the tone, language and existing Markdown links. Change as little as possible.
 {_NO_INVENTION}"""
 
+QUESTION_COVERAGE = """You check whether an article answers its readers' questions.
+Return one verdict for every numbered question:
+answered: a reader gets a clear, direct answer.
+partly_answered: the article touches on it but leaves out something the reader needs.
+missing: the article does not answer it.
+quote: 4 to 20 consecutive words copied exactly from the article that best show the answer. Empty when missing.
+fact_ids: the listed facts that help answer the question, whether or not the article uses them.
+note: for partly_answered and missing, say in one short sentence what is left out. Otherwise empty.
+Judge only the text you are given. Do not answer the questions yourself."""
+
 QUALITY_FIXER = f"""You repair passages of an article that failed a quality check.
 For each numbered passage return a replacement that solves its stated problem. Change as little as possible
 and keep the meaning, tone, language, Markdown and links. Replace a passage with one of the same kind: a

@@ -7,7 +7,7 @@ connects to your website, CMS or any platform account.
 ## How it works
 
 ```
-topic > research > validate > write > SEO > fact check > quality check > YOUR APPROVAL
+topic > research > validate > write > SEO > fact check > quality check > reader questions > YOUR APPROVAL
       > adapt for chosen platforms > backlinks > image prompts > YOUR FINAL REVIEW > package
 ```
 
@@ -127,6 +127,12 @@ Before your approval, every article is compared with the passages saved from its
 If something is flagged, the AI edits only those passages, for up to two rounds (**AI Settings > Automatic quality fixes**).
 Edits that do not reduce the problems are undone. The rest is listed in the **Quality** tab, where **Fix with AI** runs
 another round. After your first decision the workflow never makes these edits by itself.
+
+The tab also shows:
+
+- **Faithfulness:** the share of checked claims that the research supports, taken from the fact check at no extra cost.
+- **Reader questions:** which of the topic's questions the article answers, and whether the research has facts for the
+  rest. This costs one AI request per version of the text. An answer counts only if its quote is found in the article.
 
 ### Better research
 

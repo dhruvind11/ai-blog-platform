@@ -7,7 +7,8 @@ import pytest
 
 from app import prompts
 from app.database.session import session_scope
-from app.models import BlogArticle
+from app.models import BlogArticle, BlogTopic
+from app.services import article_service
 from app.services import quality_service as q
 from app.services.llm.base import QuotaExhausted
 from tests import fakes
@@ -169,3 +170,61 @@ def test_edits_keep_markdown_structure():
     assert _shape("| a | 75 |", "") is None
     assert _shape("Up [5%](https://a.com).", "Up a little.") is None, "a citation must not be lost"
     assert _shape("Up [5%](https://a.com).", "") == ""
+
+
+def test_reader_questions_are_checked_against_the_article(admin, gemini, start, monkeypatch):
+    workflow_id = start()
+    with session_scope() as db:
+        db.get(BlogTopic, uuid.UUID(admin.get(f"{API}/workflows/{workflow_id}").json()["topic_id"])).questions = list("ABCD")
+    rows = [
+        {"question": 1, "verdict": "answered", "quote": "Water use fell by 40 percent.", "fact_ids": ["F1", "F99"], "note": ""},
+        {"question": 2, "verdict": "answered", "quote": "words that are not there", "fact_ids": [], "note": ""},
+        {"question": 3, "verdict": "missing", "quote": "", "fact_ids": ["F2"], "note": "No price."},
+    ]
+    done = load(admin, wait_for(admin, workflow_id, "awaiting_approval"))
+    monkeypatch.setitem(fakes.SCRIPT, prompts.QUESTION_COVERAGE, lambda _: {"answers": rows})
+    url = f"{API}/blogs/{done['id']}"
+    items = admin.post(f"{url}/quality/questions").json()["quality"]["questions"]["items"]
+    assert [i["verdict"] for i in items] == ["answered", "needs_review", "missing", "needs_review"]
+    assert items[0]["facts"] == ["F1"] and items[2]["facts"] == ["F2"]
+
+    # An edit keeps the result but marks it as out of date, without a new AI request.
+    calls = len(gemini.calls)
+    edited = admin.put(url, json={"content_markdown": done["content_markdown"] + "\nMore."}).json()
+    assert edited["questions_stale"] and len(edited["quality"]["questions"]["items"]) == 4
+    assert len(gemini.calls) == calls
+
+
+def test_questions_run_once_per_text_and_fall_back_to_the_title(admin, gemini, start):
+    workflow_id = start()
+    done = load(admin, wait_for(admin, workflow_id, "awaiting_approval"))
+    assert not done["questions_stale"] and gemini.count(prompts.QUESTION_COVERAGE) == 1
+    admin.post(f"{API}/workflows/{workflow_id}/decision", json={"action": "regenerate", "sections": ["seo_title"]}).raise_for_status()
+    wait_for(admin, workflow_id, "awaiting_approval")
+    assert gemini.count(prompts.QUESTION_COVERAGE) == 1, "the text did not change"
+    with session_scope() as db:
+        db.get(BlogTopic, uuid.UUID(done["topic_id"])).questions = []
+    report = admin.post(f"{API}/blogs/{done['id']}/quality/questions").json()["quality"]["questions"]
+    assert report["from_title"] and len(report["items"]) == 1
+
+
+def test_questions_are_skipped_when_ai_is_unavailable(admin, gemini, start):
+    real = gemini.generate
+    gemini.generate = lambda r: (_ for _ in ()).throw(QuotaExhausted("quota")) if r.system == prompts.QUESTION_COVERAGE else real(r)
+    workflow = wait_for(admin, start(), "awaiting_approval")
+    assert "questions" not in load(admin, workflow)["quality"]
+    assert any(log["message"].startswith("Skipped:") for log in workflow["logs"])
+
+
+@pytest.mark.parametrize(
+    ("counts", "expected"),
+    [
+        ({"supported": 199, "needs_review": 1, "common_knowledge": 9}, {"score": 99, "supported": 199, "total": 200}),
+        ({"unsupported": 2}, {"score": 0, "supported": 0, "total": 2}),
+        ({"common_knowledge": 3}, None),
+        (None, None),
+    ],
+)
+def test_faithfulness(counts, expected):
+    report = {"counts": counts} if counts else {}
+    assert article_service.faithfulness(SimpleNamespace(fact_check=report)) == expected
