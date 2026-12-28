@@ -155,6 +155,7 @@ SCRIPT: dict[str, Callable[[str], dict]] = {
     prompts.SEO: _seo,
     prompts.FACT_CHECKER: _facts_check,
     prompts.FACT_CORRECTION: lambda _: {"corrections": [{"sentence": 1, "replacement": ""}]},
+    prompts.QUALITY_FIXER: lambda _: {"edits": []},
     prompts.PLATFORM_ADAPTATION: _platform,
     prompts.BACKLINK_STRATEGY: _backlinks,
     prompts.IMAGE_PROMPT: _images,

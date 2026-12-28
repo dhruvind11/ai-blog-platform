@@ -78,6 +78,14 @@ export interface Claim {
   note: string
 }
 
+export interface QualityCheck {
+  id: string
+  label: string
+  status: 'passed' | 'needs_review' | 'not_checked'
+  detail: string
+  issues: { field: string; text: string; note: string; source_title: string; source_url: string }[]
+}
+
 export interface ArticleSummary {
   id: string
   title: string
@@ -118,6 +126,12 @@ export interface Article extends ArticleSummary {
     note?: string
   }
   fact_check_stale: boolean
+  quality: {
+    status?: 'passed' | 'needs_review' | 'not_checked'
+    problems?: number
+    checks?: QualityCheck[]
+    last_fix?: { changed: number; kept: boolean; message: string }
+  }
   sections: { key: string; heading: string }[]
   workflow_id: string | null
   website_url: string | null
@@ -424,6 +438,7 @@ export interface AutomationConfig {
   min_facts: number
   max_research_attempts: number
   max_fact_corrections: number
+  max_quality_fixes: number
   website_name: string
   website_url: string | null
   site_pages: { title: string; url: string; description: string }[]

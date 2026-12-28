@@ -40,6 +40,7 @@ const RESEARCH: NumberSetting[] = [
   { name: 'min_facts', label: 'Minimum verified facts', min: 1, max: 20 },
   { name: 'max_research_attempts', label: 'Research attempts', min: 1, max: 4 },
   { name: 'max_fact_corrections', label: 'Automatic fact corrections', min: 0, max: 3 },
+  { name: 'max_quality_fixes', label: 'Automatic quality fixes', min: 0, max: 3, hint: 'Rounds of AI edits before your approval. 0 turns them off.' },
 ]
 
 function ConfigForm({ info }: { info: SettingsInfo }) {

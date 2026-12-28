@@ -62,6 +62,43 @@ export function SeoReport({ article }: { article: Article }) {
   )
 }
 
+export function QualityReport({ article }: { article: Article }) {
+  const { checks, last_fix } = article.quality
+  if (!checks) return <p className="text-sm text-muted-foreground">No quality check yet. Run it to compare the article with its sources.</p>
+  return (
+    <div className="space-y-5 text-sm">
+      {last_fix && <Notice tone={last_fix.kept ? 'info' : 'warn'}>{last_fix.message}</Notice>}
+      {checks.map((check) => (
+        <section key={check.id} className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3>{check.label}</h3>
+            <StatusBadge status={check.status} />
+          </div>
+          <p className="text-muted-foreground">{check.detail}</p>
+          {check.issues.length > 0 && (
+            <ul className="divide-y rounded-xl border">
+              {check.issues.map((issue) => (
+                <li key={issue.field + issue.text + issue.source_title} className="space-y-1.5 p-3">
+                  <p>{issue.text}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {issue.field && `${humanize(issue.field)}. `}
+                    {issue.note}
+                    {issue.source_title && ' in '}
+                    {issue.source_url ? <SafeLink href={issue.source_url}>{issue.source_title}</SafeLink> : issue.source_title}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ))}
+      <p className="text-muted-foreground">
+        Only the passages saved with the research are compared, so a flagged figure can still be right. Confirm it at the source.
+      </p>
+    </div>
+  )
+}
+
 const ORDER = ['unsupported', 'conflicting', 'outdated', 'needs_review', 'supported', 'common_knowledge']
 
 export function FactReport({ article }: { article: Article }) {

@@ -25,6 +25,10 @@ def plain_text(markdown_text: str) -> str:
     return re.sub(r"[#*_`>|]", "", text)
 
 
+def words(text: str) -> list[str]:
+    return _WORD.findall(text.lower())
+
+
 def word_count(markdown_text: str) -> int:
     return len(_WORD.findall(plain_text(markdown_text)))
 
@@ -122,6 +126,34 @@ def resolve_links(content: str, references: dict[str, str]) -> str:
     return _LINK.sub(swap, content)
 
 
+@dataclass(frozen=True)
+class Sentence:
+    text: str
+    line: int | None  # sentences of one paragraph share a line
+    quoted: bool = False
+    field: str = ""  # set for text outside the body, such as the title
+
+
+def sentences(content: str) -> list[Sentence]:
+    """Every sentence, heading and table row, as exact substrings of `content`. Skips code."""
+    found: list[Sentence] = []
+    in_fence = False
+    for number, line in enumerate(content.splitlines()):
+        if _FENCE.match(line):
+            in_fence = not in_fence
+            continue
+        if in_fence or not line.strip():
+            continue
+        if line.startswith(("#", "|")):
+            found.append(Sentence(line.strip(), number))
+            continue
+        text = re.sub(r"^\s*(?:[-*+]|\d+\.|>)\s+", "", line).strip()
+        quoted = line.lstrip().startswith(">")
+        for sentence in re.split(r"(?<=[.!?])\s+(?=[\"'“(\[*]?[A-Z0-9])", text):
+            found.append(Sentence(sentence, number, quoted))
+    return found
+
+
 _CLAIM_HINT = re.compile(
     r"\d|%|\b(according to|study|studies|survey|report(?:s|ed)?|research(?:ers)?|percent|million|billion|"
     r"largest|fastest|first|founded|launched|released|acquired|announced|law|regulation)\b",
@@ -133,19 +165,11 @@ _PROPER_NOUN = re.compile(r"(?<=[a-z,] )[A-Z][a-zA-Z]{2,}")
 def claim_sentences(content: str, limit: int = 60, everything: bool = False) -> list[str]:
     """Sentences that look like checkable claims, as exact substrings of `content`."""
     found: list[str] = []
-    in_fence = False
-    for line in content.splitlines():
-        if _FENCE.match(line):
-            in_fence = not in_fence
+    for sentence in (s.text for s in sentences(content)):
+        if sentence.startswith("#") or len(sentence) < 20 or sentence in found:
             continue
-        if in_fence or line.startswith("#") or not line.strip():
-            continue
-        line = re.sub(r"^\s*(?:[-*+]|\d+\.|>)\s+", "", line)
-        for sentence in re.split(r"(?<=[.!?])\s+(?=[\"'“(\[*]?[A-Z0-9])", line.strip()):
-            if len(sentence) < 20 or sentence in found:
-                continue
-            if everything or _CLAIM_HINT.search(sentence) or _PROPER_NOUN.search(sentence):
-                found.append(sentence)
+        if everything or _CLAIM_HINT.search(sentence) or _PROPER_NOUN.search(sentence):
+            found.append(sentence)
     return found[:limit]
 
 

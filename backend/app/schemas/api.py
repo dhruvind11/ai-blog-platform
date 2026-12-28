@@ -233,6 +233,7 @@ class ArticleOut(ArticleSummary):
     seo: dict
     fact_check: dict
     fact_check_stale: bool
+    quality: dict
     sections: list[SectionOut]
     workflow_id: uuid.UUID | None
     website_url: str | None

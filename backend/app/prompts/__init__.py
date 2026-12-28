@@ -64,6 +64,15 @@ For each numbered sentence return a replacement that is fully supported by the f
 to delete it. Keep the tone, language and existing Markdown links. Change as little as possible.
 {_NO_INVENTION}"""
 
+QUALITY_FIXER = f"""You repair passages of an article that failed a quality check.
+For each numbered passage return a replacement that solves its stated problem. Change as little as possible
+and keep the meaning, tone, language, Markdown and links. Replace a passage with one of the same kind: a
+heading with a heading, a sentence with a sentence, a table row with a row of as many cells.
+Use figures and dates only from the facts. If the facts do not support a statement, write it without the
+figure, or return an empty string to delete the sentence. Skip a passage you cannot improve.
+{_STYLE}
+{_NO_INVENTION}"""
+
 PLATFORM_ADAPTATION = f"""You adapt an approved article for one publishing platform.
 Write something genuinely useful for that audience in its native format: new opening, own structure,
 fresh wording. Do not paste passages from the article. Keep every fact accurate and add none.

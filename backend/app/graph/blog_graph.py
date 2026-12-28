@@ -14,6 +14,7 @@ STEPS = [
     "blog_writing",
     "seo_optimization",
     "fact_checking",
+    "quality_check",
     "human_approval",
     "platform_selection",
     "platform_adaptation",
@@ -26,7 +27,7 @@ STEPS = [
 
 def build() -> StateGraph:
     graph = StateGraph(BlogState)
-    for name in [*STEPS, "fact_correction", "selective_regeneration"]:
+    for name in [*STEPS, "fact_correction", "quality_fix", "selective_regeneration"]:
         graph.add_node(name, getattr(nodes, name))
 
     graph.add_edge(START, "topic_discovery")
@@ -35,8 +36,10 @@ def build() -> StateGraph:
     graph.add_conditional_edges("research_validation", edges.after_validation, ["blog_writing", "research"])
     graph.add_edge("blog_writing", "seo_optimization")
     graph.add_conditional_edges("seo_optimization", edges.after_seo, ["seo_optimization", "fact_checking"])
-    graph.add_conditional_edges("fact_checking", edges.after_fact_check, ["fact_correction", "human_approval"])
+    graph.add_conditional_edges("fact_checking", edges.after_fact_check, ["fact_correction", "quality_check"])
     graph.add_edge("fact_correction", "fact_checking")
+    graph.add_conditional_edges("quality_check", edges.after_quality_check, ["quality_fix", "human_approval"])
+    graph.add_edge("quality_fix", "quality_check")
     graph.add_conditional_edges(
         "human_approval", edges.after_approval, ["platform_selection", "selective_regeneration", END]
     )

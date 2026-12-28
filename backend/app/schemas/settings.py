@@ -92,6 +92,7 @@ class AutomationConfig(BaseModel):
     min_facts: int = Field(default=4, ge=1, le=20)
     max_research_attempts: int = Field(default=2, ge=1, le=4)
     max_fact_corrections: int = Field(default=1, ge=0, le=3)
+    max_quality_fixes: int = Field(default=2, ge=0, le=3)
 
     website_name: str = Field(default="", max_length=200)
     website_url: HttpUrl | None = None

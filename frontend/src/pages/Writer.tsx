@@ -6,7 +6,7 @@ import { useForm } from 'react-hook-form'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { z } from 'zod'
 import { BusyButton, Choice, Empty, Field, MarkdownEditor, PageHeader, QueryState, StatusBadge } from '@/components/common'
-import { FactReport, SeoReport } from '@/components/reports'
+import { FactReport, QualityReport, SeoReport } from '@/components/reports'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -155,9 +155,11 @@ function Editor({ article, locked, canApprove, onDirty }: EditorProps) {
   )
   const seo = useAction(() => api.post<Article>(`${url}/seo`), { ...options, success: 'SEO details updated' })
   const factCheck = useAction(() => api.post<Article>(`${url}/fact-check`), { ...options, success: 'Fact check finished' })
+  const quality = useAction(() => api.post<Article>(`${url}/quality`), { ...options, success: 'Quality check finished' })
+  const fix = useAction(() => api.post<Article>(`${url}/quality/fix`), options)
   const approve = useAction(() => api.post<Article>(`${url}/approve`), { ...options, success: 'Article approved' })
 
-  const working = regenerate.isPending || seo.isPending || factCheck.isPending
+  const working = regenerate.isPending || seo.isPending || factCheck.isPending || quality.isPending || fix.isPending
   const set = (key: keyof Draft) => (value: string) => setDraft((current) => ({ ...current, [key]: value }))
   const text = (key: keyof Draft) => ({
     value: draft[key],
@@ -191,6 +193,7 @@ function Editor({ article, locked, canApprove, onDirty }: EditorProps) {
           <TabsTrigger value="article">Article</TabsTrigger>
           <TabsTrigger value="seo">SEO</TabsTrigger>
           <TabsTrigger value="facts">Fact check</TabsTrigger>
+          <TabsTrigger value="quality">Quality{article.quality.problems ? ` (${article.quality.problems})` : ''}</TabsTrigger>
         </TabsList>
         <TabsContent value="article" className="space-y-5 pt-2">
           <MarkdownEditor label="Article body" value={draft.content_markdown} onChange={set('content_markdown')} readOnly={locked} />
@@ -257,6 +260,26 @@ function Editor({ article, locked, canApprove, onDirty }: EditorProps) {
               <Link to={`/research/${article.research_id}`}>See the research behind this article</Link>
             </Button>
           )}
+        </TabsContent>
+        <TabsContent value="quality" className="space-y-5 pt-2">
+          {!locked && (
+            <div className="space-y-2">
+              <div className="flex flex-wrap gap-2">
+                <BusyButton busy={fix.isPending} disabled={dirty || working} onClick={() => fix.mutate()}>
+                  Fix with AI
+                </BusyButton>
+                <BusyButton variant="outline" busy={quality.isPending} disabled={dirty || working} onClick={() => quality.mutate()}>
+                  Check again
+                </BusyButton>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {dirty
+                  ? 'Save your changes first.'
+                  : 'Fix with AI edits only the flagged passages, including fact check and SEO problems. It undoes edits that do not help. Checking again uses no AI.'}
+              </p>
+            </div>
+          )}
+          <QualityReport article={article} />
         </TabsContent>
       </Tabs>
       {!locked && canApprove && (

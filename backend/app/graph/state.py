@@ -13,6 +13,7 @@ class ExecutionMetadata(TypedDict, total=False):
     research_attempts: int
     seo_attempts: int
     fact_corrections: int
+    quality_fixes: int
     export_id: str
 
 
@@ -29,6 +30,7 @@ class BlogState(TypedDict, total=False):
     article_content: dict[str, Any]  # article_id, title, word_count, content_hash
     seo_metadata: dict[str, Any]  # score, problems
     fact_check_results: dict[str, Any]  # status, problems
+    quality_results: dict[str, Any]  # problems, stuck
     platform_content: dict[str, Any]  # selected platform ids and their statuses
     backlink_suggestions: list[str]  # backlink_records ids
     image_prompts: list[str]  # image_prompts ids

@@ -119,6 +119,11 @@ function Review({ workflow, article, unsaved }: { workflow: WorkflowDetail; arti
           </Button>
         )}
       </div>
+      {!final && !!article?.quality.problems && (
+        <Notice>
+          The quality check has {article.quality.problems} {article.quality.problems === 1 ? 'passage' : 'passages'} to review. See the Quality tab.
+        </Notice>
+      )}
       {unsaved && <Notice>You have unsaved edits. Save them before you decide.</Notice>}
       {mode === 'approve' ? (
         <>

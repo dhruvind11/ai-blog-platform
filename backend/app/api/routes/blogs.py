@@ -19,7 +19,7 @@ from app.schemas.api import (
     RegenerateIn,
     WorkflowOut,
 )
-from app.services import article_service, audit_service, platform_service, topic_service, workflow_service
+from app.services import article_service, audit_service, platform_service, quality_fixer, topic_service, workflow_service
 
 router = APIRouter(prefix="/blogs", tags=["blogs"])
 
@@ -96,7 +96,7 @@ def update_blog(article_id: uuid.UUID, body: ArticleUpdate, _: Editor, db: Db) -
         changes["slug"] = article_service.unique_slug(db, changes["slug"], article.id)
     for key, value in changes.items():
         setattr(article, key, value)
-    article_service.refresh_audit(article)
+    article_service.refresh_checks(db, article)
     db.commit()
     return _out(db, article)
 
@@ -122,6 +122,24 @@ def run_fact_check(article_id: uuid.UUID, _: Editor, db: Db) -> ArticleOut:
     """Re-checks only sentences that changed since the last report."""
     article = _editable(db, article_id)
     article_service.fact_check(db, article)
+    db.commit()
+    return _out(db, article)
+
+
+@router.post("/{article_id}/quality")
+def run_quality_check(article_id: uuid.UUID, _: Editor, db: Db) -> ArticleOut:
+    """Rule-based, so it uses no AI."""
+    article = _editable(db, article_id)
+    article_service.refresh_checks(db, article)
+    db.commit()
+    return _out(db, article)
+
+
+@router.post("/{article_id}/quality/fix")
+def fix_quality(article_id: uuid.UUID, _: Editor, db: Db) -> ArticleOut:
+    """One round of edits. Undone when it does not reduce the number of problems."""
+    article = _editable(db, article_id)
+    quality_fixer.fix(db, article)
     db.commit()
     return _out(db, article)
 

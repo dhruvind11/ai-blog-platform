@@ -19,7 +19,7 @@ from app.core.text import (
 )
 from app.models import BlogArticle, BlogResearch, BlogTopic, PlatformContent
 from app.models.enums import ArticleStatus, PublicationStatus
-from app.services import seo_service, settings_service
+from app.services import quality_service, seo_service, settings_service
 from app.services.llm.provider_manager import last_model
 
 
@@ -81,7 +81,7 @@ def write(
     article.secondary_keywords = brief.secondary_keywords
     used = last_model.get()
     article.written_by = used.model if used else ""
-    article.seo, article.fact_check = {}, {}
+    article.seo, article.fact_check, article.quality = {}, {}, {}
     article.status = ArticleStatus.draft
     set_content(article, content)
     db.flush()
@@ -134,11 +134,13 @@ def optimise_seo(
             "missing_elements": meta.missing_elements,
             "featured_image_alt": clip(meta.featured_image_alt, 200),
         }
-    return seo_service.metadata_problems(refresh_audit(article))
+    return seo_service.metadata_problems(refresh_checks(db, article))
 
 
-def refresh_audit(article: BlogArticle) -> dict:
+def refresh_checks(db: Session, article: BlogArticle) -> dict:
+    """Runs the free checks again. Returns the SEO review; the rest is in `article.quality`."""
     review = seo_service.audit(article)
+    article.quality = quality_service.review(db, article)
     article.seo = {**article.seo, "review": review}
     return review
 
@@ -238,7 +240,7 @@ def regenerate(db: Session, article: BlogArticle, target: str, instructions: str
             research=facts_for(article),
         )
         set_content(article, replace_section(article.content_markdown, target, body))
-    refresh_audit(article)
+    refresh_checks(db, article)
     db.flush()
 
 

@@ -184,6 +184,7 @@ class BlogArticle(IdMixin, TimestampMixin, Base):
     written_by: Mapped[str] = mapped_column(String(100), default="", server_default="")
     seo: Mapped[Json] = _jsonb(dict)
     fact_check: Mapped[Json] = _jsonb(dict)
+    quality: Mapped[Json] = _jsonb(dict)
     status: Mapped[str] = mapped_column(String(20), default=ArticleStatus.draft, index=True)
     created_by: Mapped[uuid.UUID | None] = _fk("users.id", "SET NULL")
     research: Mapped["BlogResearch | None"] = relationship()

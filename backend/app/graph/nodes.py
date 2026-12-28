@@ -28,6 +28,7 @@ from app.services import (
     export_service,
     image_service,
     platform_service,
+    quality_fixer,
     research_service,
     settings_service,
 )
@@ -223,7 +224,7 @@ def fact_checking(state: BlogState) -> dict:
     with session_scope() as db:
         article = _article(db, state)
         report = article_service.fact_check(db, article)
-        article_service.refresh_audit(article)
+        article_service.refresh_checks(db, article)
         return {
             "fact_check_results": {"status": report["status"], "problems": report["problems"]},
             "article_content": _article_ref(article),
@@ -238,6 +239,37 @@ def fact_correction(state: BlogState) -> dict:
     return {
         "execution_metadata": _bump(state, "fact_corrections"),
         "_message": f"Corrected {changed} sentences",
+    }
+
+
+@tracked
+def quality_check(state: BlogState) -> dict:
+    with session_scope() as db:
+        article = _article(db, state)
+        last_fix = article.quality.get("last_fix")
+        article_service.refresh_checks(db, article)
+        if last_fix:
+            article.quality = {**article.quality, "last_fix": last_fix}
+        problems = article.quality["problems"]
+        return {
+            "quality_results": {**state.get("quality_results", {}), "problems": problems},
+            "article_content": _article_ref(article),
+            "_message": f"{problems} to review" if problems else "No figure or copying problems found",
+        }
+
+
+@tracked
+def quality_fix(state: BlogState) -> dict:
+    """An optional improvement, so an unavailable AI leaves the problems to the reviewer."""
+    try:
+        with session_scope() as db:
+            outcome = quality_fixer.fix(db, _article(db, state))
+    except LLMUnavailable as exc:
+        outcome = {"changed": 0, "message": f"Left for you to review: {exc.message}"}
+    return {
+        "execution_metadata": _bump(state, "quality_fixes"),
+        "quality_results": {**state["quality_results"], "stuck": not outcome["changed"]},
+        "_message": outcome["message"],
     }
 
 

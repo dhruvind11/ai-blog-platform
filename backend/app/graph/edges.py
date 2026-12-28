@@ -32,6 +32,17 @@ def after_fact_check(state: BlogState) -> str:
         if state["execution_metadata"].get("fact_corrections", 0) < limit:
             return "fact_correction"
     # Remaining flags are shown to the reviewer.
+    return "quality_check"
+
+
+def after_quality_check(state: BlogState) -> str:
+    result = state["quality_results"]
+    # Once a person has reviewed the article, only they decide on further edits.
+    if result["problems"] and not result.get("stuck") and not state.get("decision"):
+        with session_scope() as db:
+            limit = settings_service.get_config(db).max_quality_fixes
+        if state["execution_metadata"].get("quality_fixes", 0) < limit:
+            return "quality_fix"
     return "human_approval"
 
 

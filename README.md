@@ -7,7 +7,7 @@ connects to your website, CMS or any platform account.
 ## How it works
 
 ```
-topic > research > validate > write > SEO > fact check > YOUR APPROVAL
+topic > research > validate > write > SEO > fact check > quality check > YOUR APPROVAL
       > adapt for chosen platforms > backlinks > image prompts > YOUR FINAL REVIEW > package
 ```
 
@@ -88,7 +88,7 @@ Updating is the same `up -d --build` command. Migrations run before the API star
 ## Keeping costs down
 
 - Research is cached (7 days by default, 1 day at most when facts are time-sensitive). Identical AI requests reuse the saved answer.
-- SEO scoring, similarity checks, link checks and claim detection are rule-based and use no tokens.
+- SEO scoring, the quality check, similarity checks, link checks and claim detection are rule-based and use no tokens.
 - You can regenerate a single section, field or platform. A fact check only covers sentences that changed.
 - Your website version reuses the original article. Each external platform costs one request, so pick only those that fit.
 - Daily request and token limits stop further calls. Set them in **AI Settings**.
@@ -117,6 +117,17 @@ workflow log and the article show which model wrote the draft.
 Keys saved in the app are encrypted with a key derived from `JWT_SECRET`, are never sent to the browser, and win over keys
 in `backend/.env`. If you change `JWT_SECRET`, enter them again. Cost estimates exist only for models with a known list price.
 
+### Quality check
+
+Before your approval, every article is compared with the passages saved from its sources:
+
+- **Figures:** amounts, percentages, dates and larger numbers must appear in a source.
+- **Wording:** ten or more words in a row that match a source or one of your approved articles are flagged.
+
+If something is flagged, the AI edits only those passages, for up to two rounds (**AI Settings > Automatic quality fixes**).
+Edits that do not reduce the problems are undone. The rest is listed in the **Quality** tab, where **Fix with AI** runs
+another round. After your first decision the workflow never makes these edits by itself.
+
 ### Better research
 
 Without extra keys, sources come from GDELT and Hacker News, which is thin for many niches and can be slow. Research that
@@ -129,6 +140,8 @@ finds too little evidence stops and says so instead of inventing facts. For bett
 ## Limits to know about
 
 - Facts must include a quote found in the source page. That proves where a claim came from, not that the source is right.
+- The quality check sees only the saved passages, not whole pages, and matches numbers without judging what they describe.
+  Check prices and dates at the source before you publish.
 - Link checks read the page's HTML. Pages that need a login or JavaScript are reported as inaccessible; record those by hand.
 - A detected link does not mean a search engine indexed it. `nofollow`, `ugc` and `sponsored` are reported only when seen.
 - Platform rules in the app are guidance. Check each platform's current policy, especially on AI-written content.
